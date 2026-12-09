@@ -218,6 +218,21 @@ packages/                  # ui, config, db, types, sdk, api-client, eslint-conf
 
 **Stack:** Next.js 15, React 19, TypeScript, Tailwind, TanStack Query, pnpm workspaces and Turborepo.
 
+### Repository map
+
+This repo is a monorepo and holds the whole live product: the app, its backend (the route handlers
+in `apps/dapp/app/api`) and the AI agents (`apps/dapp/lib/agents`). The other repos in
+[Cookit-labs](https://github.com/Cookit-labs):
+
+| Repo                                                                                    | What it is                                                                      |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [intent-stellar-contracts](https://github.com/Cookit-labs/intent-stellar-contracts)     | Soroban contracts. Next: the passkey smart wallet for the mobile neobank        |
+| intent-website-v2 (private)                                                              | A redesigned marketing site (Next.js with GSAP); the live one is `apps/website`  |
+| intent-admin-dashboard (private)                                                         | The early admin dashboard; the live one is in `apps/dapp/app/admin`              |
+| Backend, Intent-Agent                                                                   | Archived and private. The first Go backend and Python agents, replaced by this repo |
+| intent-core-contracts                                                                   | Archived and private. Planned Arc contracts, never implemented                  |
+| intent-solana, intent-sui, intent-near, intent-evm                                      | Archived and private, reserved for chain contracts Intent does not need yet     |
+
 ### Run it locally
 
 Node 22 and pnpm 9. The app needs Postgres and Redis, so start Docker first.
