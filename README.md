@@ -227,8 +227,8 @@ in `apps/dapp/app/api`) and the AI agents (`apps/dapp/lib/agents`). The other re
 | Repo                                                                                    | What it is                                                                      |
 | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | [intent-stellar-contracts](https://github.com/Cookit-labs/intent-stellar-contracts)     | Soroban contracts. Next: the passkey smart wallet for the mobile neobank        |
-| [intent-website-v2](https://github.com/Cookit-labs/intent-website-v2)                   | A redesigned marketing site (Next.js with GSAP); the live one is `apps/website`  |
-| [intent-admin-dashboard](https://github.com/Cookit-labs/intent-admin-dashboard)         | The early admin dashboard; the live one is in `apps/dapp/app/admin`              |
+| intent-website-v2 (private)                                                              | A redesigned marketing site (Next.js with GSAP); the live one is `apps/website`  |
+| intent-admin-dashboard (private)                                                         | The early admin dashboard; the live one is in `apps/dapp/app/admin`              |
 | Backend, Intent-Agent                                                                   | Archived and private. The first Go backend and Python agents, replaced by this repo |
 | intent-core-contracts                                                                   | Archived and private. Planned Arc contracts, never implemented                  |
 | intent-solana, intent-sui, intent-near, intent-evm                                      | Archived and private, reserved for chain contracts Intent does not need yet     |
