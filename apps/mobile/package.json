@@ -3,17 +3,18 @@
   "version": "0.0.0",
   "main": "index.ts",
   "dependencies": {
+    "@intent/types": "workspace:*",
     "expo": "~58.1.2",
     "expo-status-bar": "~58.0.6",
     "react": "19.3.0",
     "react-native": "0.88.2",
-    "@intent/types": "workspace:*"
+    "react-native-svg": "15.16.0"
   },
   "devDependencies": {
-    "@types/react": "~19.3.0",
-    "typescript": "~6.0.3",
     "@intent/eslint-config": "workspace:*",
-    "eslint": "^8.57.0"
+    "@types/react": "~19.3.0",
+    "eslint": "^8.57.0",
+    "typescript": "~6.0.3"
   },
   "scripts": {
     "start": "expo start",
