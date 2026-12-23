@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router'
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { AppState } from 'react-native'
 
 import { useAccount } from '../account/AccountProvider'
@@ -23,11 +23,13 @@ export default function Home() {
   const { session, refreshAccount, signOut } = useAccount()
   const { busy, problem, run } = useTask()
 
+  const focused = useRef(false)
+
   const refresh = useCallback(
     () =>
       run(async () => {
         const next = await refreshAccount()
-        if (shouldAskRecovery(next, Date.now())) router.push('/recovery')
+        if (focused.current && shouldAskRecovery(next, Date.now())) router.push('/recovery')
       }),
     [run, refreshAccount]
   )
@@ -35,11 +37,15 @@ export default function Home() {
   // A deposit can land while the app is in the background.
   useFocusEffect(
     useCallback(() => {
+      focused.current = true
       refresh()
       const listener = AppState.addEventListener('change', (state) => {
         if (state === 'active') refresh()
       })
-      return () => listener.remove()
+      return () => {
+        focused.current = false
+        listener.remove()
+      }
     }, [refresh])
   )
 
