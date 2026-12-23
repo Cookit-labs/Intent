@@ -119,7 +119,8 @@ export function reasonIn(body: unknown): string | undefined {
   const said = text
     .trim()
     .replace(/cash(?:ing)?[ -]?out/gi, (match) => (/^C/.test(match) ? 'Off-ramp' : 'off-ramp'))
-  const sentence = said.charAt(0).toUpperCase() + said.slice(1)
+  // A name or address at the start stays as it was typed.
+  const sentence = /^[a-z]+ /.test(said) ? said.charAt(0).toUpperCase() + said.slice(1) : said
   return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`
 }
 

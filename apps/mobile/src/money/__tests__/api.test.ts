@@ -100,6 +100,7 @@ describe('money api', () => {
       'That is over the limit.'
     )
     expect(reasonIn({ error: 'could not build it' })).toBe('Could not build it.')
+    expect(reasonIn({ error: 'deon.xlm is not registered' })).toBe('deon.xlm is not registered.')
     expect(reasonIn({ message: 'Connect your wallet to cash out.' })).toBe(
       'Connect your wallet to off-ramp.'
     )
