@@ -1,6 +1,7 @@
 import { randomUUID } from 'expo-crypto'
 import { useLocalSearchParams } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Keyboard } from 'react-native'
 
 import { useAccount } from '../account/AccountProvider'
 import { Problem } from '../account/errors'
@@ -214,7 +215,12 @@ function BankForm({
           <Field
             label="Account number"
             value={account}
-            onChangeText={(next) => change({ ...form, account: next.replace(/\D/g, '') })}
+            onChangeText={(next) => {
+              const digits = next.replace(/\D/g, '')
+              change({ ...form, account: digits })
+              // Complete, so uncover the account name and the button.
+              if (digits.length === 10) Keyboard.dismiss()
+            }}
             keyboardType="number-pad"
             maxLength={10}
             placeholder="10 digits"

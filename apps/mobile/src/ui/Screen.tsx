@@ -25,6 +25,8 @@ export function Screen({ children, footer, back = false, tab = false }: Props) {
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
+        // The iOS number pad has no key that closes it.
+        keyboardDismissMode="on-drag"
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={[
           styles.content,
