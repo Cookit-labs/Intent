@@ -17,7 +17,7 @@ import { useAssets } from '../useAssets'
 import { useTask } from '../useTask'
 
 export default function Swap() {
-  const { busy, problem, run } = useTask()
+  const { busy, problem, run, clear } = useTask()
   const assets = useAssets()
   const [asset, setAsset] = useState('XLM')
   const [typed, setTyped] = useState('')
@@ -84,11 +84,21 @@ export default function Swap() {
     >
       <Headline light="turn it into" bold="dollars." />
       <Body>Pick what to swap. You get USDC.</Body>
-      <Choices options={assets} value={asset} onChange={setAsset} />
+      <Choices
+        options={assets}
+        value={asset}
+        onChange={(next) => {
+          clear()
+          setAsset(next)
+        }}
+      />
       <Field
         label={`Amount in ${asset}`}
         value={typed}
-        onChangeText={setTyped}
+        onChangeText={(next) => {
+          clear()
+          setTyped(next)
+        }}
         keyboardType="decimal-pad"
         placeholder="0"
         note="We compare the exchanges on Stellar and show you the best price."

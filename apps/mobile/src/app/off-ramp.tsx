@@ -145,6 +145,11 @@ function BankForm({
     }
   }
 
+  const change = (next: Form) => {
+    ordering.clear()
+    onForm(next)
+  }
+
   const amount = parseAmount(form.amount)
   const estimate =
     rate === undefined
@@ -180,7 +185,7 @@ function BankForm({
       <Field
         label="Amount in USDC"
         value={form.amount}
-        onChangeText={(next) => onForm({ ...form, amount: next })}
+        onChangeText={(next) => change({ ...form, amount: next })}
         keyboardType="decimal-pad"
         placeholder="0"
         note={estimate}
@@ -193,7 +198,7 @@ function BankForm({
               key={b.code}
               icon={ICONS.bank}
               title={b.name}
-              onPress={() => onForm({ ...form, bank: b })}
+              onPress={() => change({ ...form, bank: b })}
             />
           ))}
           {banks.length > 0 && found.length === 0 ? <Body>No bank by that name.</Body> : null}
@@ -204,12 +209,12 @@ function BankForm({
             icon={ICONS.bank}
             title={bank.name}
             detail="Tap to choose another bank"
-            onPress={() => onForm({ amount: form.amount, account })}
+            onPress={() => change({ amount: form.amount, account })}
           />
           <Field
             label="Account number"
             value={account}
-            onChangeText={(next) => onForm({ ...form, account: next.replace(/\D/g, '') })}
+            onChangeText={(next) => change({ ...form, account: next.replace(/\D/g, '') })}
             keyboardType="number-pad"
             maxLength={10}
             placeholder="10 digits"

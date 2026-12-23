@@ -24,13 +24,15 @@ type Transfer = Extract<Spend, { action: 'transfer' }>
 export default function Send() {
   const given = useLocalSearchParams<{ asset?: string; amount?: string; to?: string }>()
   const { session } = useAccount()
-  const { busy, problem, run } = useTask()
+  const { busy, problem, run, clear } = useTask()
   const assets = ['USDC', ...useAssets()]
   const [asset, setAsset] = useState(given.asset ?? 'USDC')
   const [typed, setTyped] = useState(given.amount ?? '')
   const [to, setTo] = useState(given.to ?? '')
   const [memo, setMemo] = useState('')
   const [transfer, setTransfer] = useState<Transfer>()
+  // The text that was looked up. The field can change while the answer is on its way.
+  const [name, setName] = useState('')
   const [sent, setSent] = useState(false)
 
   async function review() {
@@ -51,6 +53,7 @@ export default function Send() {
     const found = kind === 'intent' ? { address: to.trim() } : await money.resolve(to.trim(), asset)
     if (found.address === session?.address) throw refuse('That is your own address.')
     const note = found.memo ?? (memo.trim() === '' ? undefined : memo.trim())
+    setName(to.trim())
     setTransfer({
       action: 'transfer',
       asset,
@@ -61,7 +64,7 @@ export default function Send() {
   }
 
   if (transfer !== undefined) {
-    const typedName = to.trim() === transfer.to ? [] : [{ label: 'To', value: to.trim() }]
+    const typedName = name === transfer.to ? [] : [{ label: 'To', value: name }]
     const rows = [
       { label: 'You send', value: coins(transfer.amount, transfer.asset) },
       ...typedName,
@@ -111,12 +114,18 @@ export default function Send() {
       <Choices
         options={assets.includes(asset) ? assets : [asset, ...assets]}
         value={asset}
-        onChange={setAsset}
+        onChange={(next) => {
+          clear()
+          setAsset(next)
+        }}
       />
       <Field
         label="Amount"
         value={typed}
-        onChangeText={setTyped}
+        onChangeText={(next) => {
+          clear()
+          setTyped(next)
+        }}
         keyboardType="decimal-pad"
         placeholder="0"
         note={
@@ -128,7 +137,10 @@ export default function Send() {
       <Field
         label="To"
         value={to}
-        onChangeText={setTo}
+        onChangeText={(next) => {
+          clear()
+          setTo(next)
+        }}
         autoCapitalize="none"
         placeholder="Address or name.xlm"
         note="A Stellar address, a .xlm name, or the address another Intent user shared with you."
