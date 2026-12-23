@@ -37,6 +37,8 @@ export interface Stats {
   types: ChainTypeRow[]
   venues: VenueRow[]
   naira: NairaChainRow[]
+  /** Today's naira per dollar, to show dollar totals in naira. Null when it can't be read. */
+  ngnPerUsd: number | null
   sponsorDays: SponsorDay[]
   wallets: WalletRow[]
   agents: AgentsReport
@@ -99,6 +101,7 @@ export function StatsProvider({ children }: { children: ReactNode }): JSX.Elemen
           | 'types'
           | 'venues'
           | 'naira'
+          | 'ngnPerUsd'
           | 'sponsorDays'
         >
         setStats({
@@ -110,6 +113,7 @@ export function StatsProvider({ children }: { children: ReactNode }): JSX.Elemen
           types: o.types,
           venues: o.venues,
           naira: o.naira,
+          ngnPerUsd: o.ngnPerUsd ?? null,
           sponsorDays: o.sponsorDays,
           wallets: (wallets as unknown as Pick<Stats, 'wallets'>).wallets,
           agents: (agents as unknown as { agents: AgentsReport }).agents,
