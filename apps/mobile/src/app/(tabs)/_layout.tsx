@@ -3,6 +3,9 @@ import { Tabs } from 'expo-router/js-tabs'
 import { useTheme } from '../../theme'
 import { Icon, ICONS } from '../../ui/Icon'
 
+/** Where the tabs open. Without it the router picks one by file, not by the order below. */
+export const unstable_settings = { anchor: 'home' }
+
 const TABS = [
   { name: 'home', title: 'Home', d: ICONS.home },
   { name: 'pay', title: 'Pay', d: ICONS.pay },
