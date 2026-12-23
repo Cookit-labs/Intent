@@ -105,9 +105,12 @@ export function createApi({
       throw new Problem('signed-out')
     }
     const tokens = await read<Tokens>(response, ['accessToken', 'refreshToken'])
-    // Read again: something else may have been saved while the request was out.
+    // Read again: something else may have been saved while the request was out, or the person may
+    // have signed out, which this must not undo.
+    const latest = await store.load()
+    if (latest === undefined) throw new Problem('signed-out')
     const next: Session = {
-      ...((await store.load()) ?? session),
+      ...latest,
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
     }

@@ -118,6 +118,16 @@ describe('api', () => {
     expect(store.current()).toEqual(SESSION)
   })
 
+  it('does not sign back in when the person signed out during a refresh', async () => {
+    const { api, store } = setup(async ({ path }) => {
+      if (path !== '/auth/passkey/refresh') return json({}, 401)
+      await store.clear()
+      return json({ accessToken: 'a2', refreshToken: 'r2' })
+    })
+    await expect(api.me()).rejects.toMatchObject({ kind: 'signed-out' })
+    expect(store.current()).toBeUndefined()
+  })
+
   it('does not send a request without a session', async () => {
     const send = vi.fn()
     const api = createApi({ baseUrl: 'https://api', store: memoryStore(), fetch: send })
