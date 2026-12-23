@@ -1,25 +1,43 @@
-import { StyleSheet, View } from 'react-native'
+import { router, type Href } from 'expo-router'
+import { Pressable, StyleSheet, View } from 'react-native'
 
 import { IconCircle, ICONS } from './Icon'
 import { Text } from './Text'
 
-const ACTIONS = [
-  { label: 'Send', d: ICONS.send },
-  { label: 'Bills', d: ICONS.bills },
-  { label: 'Airtime', d: ICONS.phone },
-  { label: 'Off-ramp', d: ICONS.bank },
+const ACTIONS: { label: string; d: string; href: Href }[] = [
+  { label: 'Send', d: ICONS.send, href: '/send' },
+  { label: 'Bills', d: ICONS.bills, href: '/bills' },
+  { label: 'Airtime', d: ICONS.phone, href: '/airtime' },
+  { label: 'Off-ramp', d: ICONS.bank, href: '/off-ramp' },
 ]
 
-/** What Intent does, as a row of labelled icons. Not pressable yet. */
-export function Actions() {
+/** What Intent does, as a row of labelled icons. Only something to look at until signed in. */
+export function Actions({ pressable = false }: { pressable?: boolean }) {
   return (
     <View style={styles.row}>
-      {ACTIONS.map(({ label, d }) => (
-        <View key={label} style={styles.action}>
-          <IconCircle d={d} />
-          <Text style={styles.label}>{label}</Text>
-        </View>
-      ))}
+      {ACTIONS.map(({ label, d, href }) => {
+        const content = (
+          <>
+            <IconCircle d={d} />
+            <Text style={styles.label}>{label}</Text>
+          </>
+        )
+        return pressable ? (
+          <Pressable
+            key={label}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            onPress={() => router.push(href)}
+            style={({ pressed }) => [styles.action, { opacity: pressed ? 0.6 : 1 }]}
+          >
+            {content}
+          </Pressable>
+        ) : (
+          <View key={label} style={styles.action}>
+            {content}
+          </View>
+        )
+      })}
     </View>
   )
 }

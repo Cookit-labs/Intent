@@ -37,7 +37,9 @@ function setup(
     calls.push(call)
     return answer(call)
   }) as unknown as typeof fetch
-  return { api: createApi({ baseUrl: 'https://api', store, fetch: send }), calls, store }
+  const onSignedOut = vi.fn()
+  const api = createApi({ baseUrl: 'https://api', store, fetch: send, onSignedOut })
+  return { api, calls, store, onSignedOut }
 }
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })
@@ -105,9 +107,10 @@ describe('api', () => {
   })
 
   it('signs out when the refresh token is refused', async () => {
-    const { api, store } = setup(() => json({}, 401))
+    const { api, store, onSignedOut } = setup(() => json({}, 401))
     await expect(api.me()).rejects.toMatchObject({ kind: 'signed-out' })
     expect(store.current()).toBeUndefined()
+    expect(onSignedOut).toHaveBeenCalledOnce()
   })
 
   it('stays signed in when the refresh fails because the network did', async () => {

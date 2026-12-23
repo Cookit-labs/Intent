@@ -15,6 +15,12 @@ export interface Theme {
   onAccent: string
   icon: string
   mark: string
+  /** Chat bubbles, the same as the web app's: the person's in a tint of the brand, Intent's plain. */
+  bubbleMe: string
+  onBubbleMe: string
+  bubbleAgent: string
+  onBubbleAgent: string
+  bubbleBorder: string
 }
 
 const dark: Theme = {
@@ -29,6 +35,11 @@ const dark: Theme = {
   // The brand's light tint, hue 237, so icons stay readable on black.
   icon: '#c9cbf5',
   mark: '#ffffff',
+  bubbleMe: '#bcbfe6',
+  onBubbleMe: '#1f2151',
+  bubbleAgent: '#303264',
+  onBubbleAgent: '#f0f1f9',
+  bubbleBorder: '#42447b',
 }
 
 const light: Theme = {
@@ -42,6 +53,11 @@ const light: Theme = {
   onAccent: '#ffffff',
   icon: BRAND,
   mark: '#0b0b0f',
+  bubbleMe: '#dedff2',
+  onBubbleMe: '#2a2e6f',
+  bubbleAgent: '#ffffff',
+  onBubbleAgent: '#0b0b0f',
+  bubbleBorder: '#e4e5f1',
 }
 
 export function useTheme(): Theme {

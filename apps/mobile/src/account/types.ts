@@ -28,6 +28,8 @@ export interface Tokens {
 export interface Session extends Tokens {
   /** The passkey this phone signs with. */
   credentialId: string
+  /** The account's Stellar address. Absent until the backend has given it. */
+  address?: string
   /** The last balance the backend gave, in dollars. Absent until it has given one. */
   balanceUsd?: string
   recoveryAdded?: boolean

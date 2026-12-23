@@ -45,7 +45,7 @@ export function createFlow({
   store,
   now = Date.now,
 }: {
-  api: Api
+  api: Omit<Api, 'call'>
   passkey: PasskeyDevice
   store: SessionStore
   now?: () => number
@@ -107,7 +107,9 @@ export function createFlow({
 
     async refreshAccount(): Promise<Session> {
       const summary: AccountSummary = await api.me()
+      const address = summary.accounts.find(({ chain }) => chain === 'stellar')?.address
       return patch({
+        ...(address === undefined ? {} : { address }),
         ...(summary.balanceUsd === undefined ? {} : { balanceUsd: summary.balanceUsd }),
         ...(summary.recoveryDevices === undefined
           ? {}

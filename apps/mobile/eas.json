@@ -9,13 +9,24 @@
       "distribution": "internal"
     },
     "preview": {
-      "distribution": "internal"
+      "env": {
+        "EXPO_PUBLIC_STELLAR_NETWORK": "testnet"
+      },
+      "android": {
+        "distribution": "internal",
+        "buildType": "apk"
+      },
+      "ios": {
+        "distribution": "store",
+        "autoIncrement": true
+      }
     },
     "production": {
       "autoIncrement": true
     }
   },
   "submit": {
+    "preview": {},
     "production": {}
   }
 }

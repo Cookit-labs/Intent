@@ -1,27 +1,29 @@
 import { router, useFocusEffect } from 'expo-router'
-import { useCallback, useRef } from 'react'
-import { AppState } from 'react-native'
+import { useCallback, useRef, useState } from 'react'
+import { AppState, Pressable, Share } from 'react-native'
 
-import { useAccount } from '../account/AccountProvider'
-import { isFunded, needsRecovery, shouldAskRecovery } from '../account/flow'
-import { useTheme } from '../theme'
-import { Actions } from '../ui/Actions'
-import { Button } from '../ui/Button'
-import { Notice } from '../ui/Notice'
-import { Screen } from '../ui/Screen'
-import { Body, Text } from '../ui/Text'
-import { useTask } from '../useTask'
+import { useAccount } from '../../account/AccountProvider'
+import { isFunded, needsRecovery, shouldAskRecovery } from '../../account/flow'
+import { money } from '../../backend'
+import { loadActivity, type ActivityItem } from '../../money/activity'
+import { dollars } from '../../money/amount'
+import { shortAddress } from '../../money/recipient'
+import { useTheme } from '../../theme'
+import { Actions } from '../../ui/Actions'
+import { ActivityList } from '../../ui/ActivityList'
+import { Button } from '../../ui/Button'
+import { Notice } from '../../ui/Notice'
+import { Screen } from '../../ui/Screen'
+import { Body, Text } from '../../ui/Text'
+import { useTask } from '../../useTask'
 
-/** `1234.5` as `$1,234.50`, cut to the cent so it never shows more than there is. */
-function dollars(balance: string): string {
-  const [whole = '0', cents = ''] = balance.split('.')
-  return `$${whole.replace(/\B(?=(\d{3})+$)/g, ',')}.${cents.slice(0, 2).padEnd(2, '0')}`
-}
+const RECENT = 3
 
 export default function Home() {
   const theme = useTheme()
   const { session, refreshAccount, signOut } = useAccount()
   const { busy, problem, run } = useTask()
+  const [recent, setRecent] = useState<ActivityItem[]>()
 
   const focused = useRef(false)
 
@@ -30,6 +32,7 @@ export default function Home() {
       run(async () => {
         const next = await refreshAccount()
         if (focused.current && shouldAskRecovery(next, Date.now())) router.push('/recovery')
+        setRecent((await loadActivity(money, next.address)).slice(0, RECENT))
       }),
     [run, refreshAccount]
   )
@@ -50,8 +53,10 @@ export default function Home() {
   )
 
   const balance = session?.balanceUsd
+  const address = session?.address
   return (
     <Screen
+      tab
       footer={
         <>
           <Notice problem={problem} />
@@ -80,7 +85,31 @@ export default function Home() {
           ? 'Your account is ready. It cost nothing to open.'
           : 'Held in dollars, and only you can open it.'}
       </Body>
-      <Actions />
+      {address === undefined ? null : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Share your address"
+          hitSlop={8}
+          onPress={() => void Share.share({ message: address })}
+        >
+          <Text weight={500} color={theme.icon} style={{ fontSize: 15 }}>
+            Share your address, {shortAddress(address)}
+          </Text>
+        </Pressable>
+      )}
+      <Actions pressable />
+      {recent === undefined ? null : (
+        <>
+          <Text weight={600} style={{ fontSize: 17, marginTop: 16 }}>
+            Recent activity
+          </Text>
+          {recent.length === 0 ? (
+            <Body>Nothing yet. Your swaps and off-ramps will show here.</Body>
+          ) : (
+            <ActivityList items={recent} />
+          )}
+        </>
+      )}
     </Screen>
   )
 }
