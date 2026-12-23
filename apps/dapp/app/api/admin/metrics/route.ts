@@ -98,7 +98,7 @@ function flag(value: string | null): boolean | undefined {
 async function read(repo: MetricsRepo, view: View, scope: Scope, params: URLSearchParams) {
   switch (view) {
     case 'overview': {
-      const [overview, series, kinds, pairs, chains, types, venues, naira, rate] =
+      const [overview, series, kinds, pairs, chains, types, venues, naira, rate, sponsorDays] =
         await Promise.all([
           repo.overview(scope),
           repo.series(scope),
@@ -109,8 +109,20 @@ async function read(repo: MetricsRepo, view: View, scope: Scope, params: URLSear
           repo.venues(scope),
           repo.nairaByChain(scope),
           ngnPerUsd(),
+          repo.sponsorDays(scope),
         ])
-      return { overview, series, kinds, pairs, chains, types, venues, naira, ngnPerUsd: rate }
+      return {
+        overview,
+        series,
+        kinds,
+        pairs,
+        chains,
+        types,
+        venues,
+        naira,
+        ngnPerUsd: rate,
+        sponsorDays,
+      }
     }
     case 'wallets': {
       const [overview, series, wallets] = await Promise.all([

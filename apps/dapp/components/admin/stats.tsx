@@ -23,6 +23,7 @@ import type {
   ChainTypeRow,
   VenueRow,
   NairaChainRow,
+  SponsorDay,
 } from '../../lib/server/admin-metrics'
 
 import { scopeQuery, useScope } from './scope'
@@ -38,6 +39,7 @@ export interface Stats {
   naira: NairaChainRow[]
   /** Today's naira per dollar, to show dollar totals in naira. Null when it can't be read. */
   ngnPerUsd: number | null
+  sponsorDays: SponsorDay[]
   wallets: WalletRow[]
   agents: AgentsReport
   intents: IntentsReport
@@ -100,6 +102,7 @@ export function StatsProvider({ children }: { children: ReactNode }): JSX.Elemen
           | 'venues'
           | 'naira'
           | 'ngnPerUsd'
+          | 'sponsorDays'
         >
         setStats({
           overview: o.overview,
@@ -111,6 +114,7 @@ export function StatsProvider({ children }: { children: ReactNode }): JSX.Elemen
           venues: o.venues,
           naira: o.naira,
           ngnPerUsd: o.ngnPerUsd ?? null,
+          sponsorDays: o.sponsorDays,
           wallets: (wallets as unknown as Pick<Stats, 'wallets'>).wallets,
           agents: (agents as unknown as { agents: AgentsReport }).agents,
           intents: (intents as unknown as { intents: IntentsReport }).intents,
@@ -181,6 +185,10 @@ const ngnFull = new Intl.NumberFormat('en-NG', {
 
 export function formatNgn(value: number, compact = false): string {
   return compact && Math.abs(value) >= 100_000 ? ngnCompact.format(value) : ngnFull.format(value)
+}
+
+export function formatXlm(value: number): string {
+  return `${value.toLocaleString('en-US', { maximumFractionDigits: value < 1 ? 4 : 2 })} XLM`
 }
 
 export function formatCount(value: number): string {
