@@ -20,6 +20,9 @@ export function Race({ race, open, onPick }: Props) {
   const { entries, done, error, unanimous, winner } = race
   const failed = entries.filter((entry) => entry.state === 'failed')
   const best = entries.find((entry) => entry.agent.key === winner)
+  // Only offer a choice when there is one: a plan without a quote can't be picked.
+  const answered = entries.filter((entry) => entry.state === 'answered')
+  const choice = answered.length > 1 && answered.every((entry) => entry.quote !== undefined)
   return (
     <View style={styles.race}>
       {entries.length === 0 && !done ? <Pill>Asking the agents…</Pill> : null}
@@ -86,9 +89,8 @@ export function Race({ race, open, onPick }: Props) {
       {error === undefined ? null : <Pill>{error}</Pill>}
       {done && error === undefined && best !== undefined ? (
         <Pill>
-          {unanimous === true
-            ? 'The agents agree. Pick any of them.'
-            : `${best.agent.name} found the best price. You can pick any of them.`}
+          {(unanimous === true ? 'The agents agree.' : `${best.agent.name} found the best price.`) +
+            (choice ? ' You can pick any of them.' : '')}
         </Pill>
       ) : null}
       {done && error === undefined && failed.length > 0 ? (
