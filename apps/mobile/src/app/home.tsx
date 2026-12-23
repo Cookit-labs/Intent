@@ -77,7 +77,7 @@ export default function Home() {
       </Text>
       <Body>
         {balance !== undefined && !isFunded(balance)
-          ? 'Your account is ready. It costs nothing to open or keep.'
+          ? 'Your account is ready. It cost nothing to open.'
           : 'Held in dollars, and only you can open it.'}
       </Body>
       <Actions />
