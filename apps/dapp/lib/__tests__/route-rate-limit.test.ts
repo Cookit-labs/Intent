@@ -47,6 +47,7 @@ const ROUTES: Record<string, () => Promise<Route>> = {
   'send/build': () => import('../../app/api/send/build/route'),
   'send/resolve': () => import('../../app/api/send/resolve/route'),
   'send/submit': () => import('../../app/api/send/submit/route'),
+  'sponsor/smart-account': () => import('../../app/api/sponsor/smart-account/route'),
   standing: () => import('../../app/api/standing/route'),
   'standing/inbox': () => import('../../app/api/standing/inbox/route'),
   'swap/build': () => import('../../app/api/swap/build/route'),

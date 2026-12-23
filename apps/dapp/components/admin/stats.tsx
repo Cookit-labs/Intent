@@ -23,6 +23,7 @@ import type {
   ChainTypeRow,
   VenueRow,
   NairaChainRow,
+  SponsorDay,
 } from '../../lib/server/admin-metrics'
 
 import { scopeQuery, useScope } from './scope'
@@ -36,6 +37,7 @@ export interface Stats {
   types: ChainTypeRow[]
   venues: VenueRow[]
   naira: NairaChainRow[]
+  sponsorDays: SponsorDay[]
   wallets: WalletRow[]
   agents: AgentsReport
   intents: IntentsReport
@@ -89,7 +91,15 @@ export function StatsProvider({ children }: { children: ReactNode }): JSX.Elemen
       .then(([overview, wallets, agents, intents, waitlist]) => {
         const o = overview as unknown as Pick<
           Stats,
-          'overview' | 'series' | 'kinds' | 'pairs' | 'chains' | 'types' | 'venues' | 'naira'
+          | 'overview'
+          | 'series'
+          | 'kinds'
+          | 'pairs'
+          | 'chains'
+          | 'types'
+          | 'venues'
+          | 'naira'
+          | 'sponsorDays'
         >
         setStats({
           overview: o.overview,
@@ -100,6 +110,7 @@ export function StatsProvider({ children }: { children: ReactNode }): JSX.Elemen
           types: o.types,
           venues: o.venues,
           naira: o.naira,
+          sponsorDays: o.sponsorDays,
           wallets: (wallets as unknown as Pick<Stats, 'wallets'>).wallets,
           agents: (agents as unknown as { agents: AgentsReport }).agents,
           intents: (intents as unknown as { intents: IntentsReport }).intents,
@@ -170,6 +181,10 @@ const ngnFull = new Intl.NumberFormat('en-NG', {
 
 export function formatNgn(value: number, compact = false): string {
   return compact && Math.abs(value) >= 100_000 ? ngnCompact.format(value) : ngnFull.format(value)
+}
+
+export function formatXlm(value: number): string {
+  return `${value.toLocaleString('en-US', { maximumFractionDigits: value < 1 ? 4 : 2 })} XLM`
 }
 
 export function formatCount(value: number): string {

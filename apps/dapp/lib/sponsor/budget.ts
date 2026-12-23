@@ -12,6 +12,7 @@ import type { DayUsage } from '../server/sponsor-ledger'
 
 export const DEFAULT_DAILY_BUDGET_XLM = 50
 export const DEFAULT_DAILY_PER_ACCOUNT = 20
+export const DEFAULT_DAILY_PER_ACCOUNT_XLM = 5
 
 const STROOPS_PER_XLM = 10_000_000
 
@@ -20,29 +21,43 @@ type Env = Record<string, string | undefined>
 export interface BudgetLimits {
   dailyStroops: bigint
   perAccount: number
+  /** What any one account may have paid for it in a day. Unbounded when absent. */
+  perAccountStroops?: bigint
+}
+
+/** Which of the day's limits a reservation went over. */
+export type BudgetRefusal = 'daily_budget' | 'account_fee_cap' | 'account_count_cap'
+
+function readXlm(raw: string | undefined, fallback: bigint): bigint {
+  const xlm = raw?.trim()
+  if (xlm === undefined || xlm === '') return fallback
+  const parsed = Number(xlm)
+  return Number.isFinite(parsed) && parsed >= 0
+    ? BigInt(Math.round(parsed * STROOPS_PER_XLM))
+    : fallback
 }
 
 /**
- * `SPONSOR_DAILY_BUDGET_XLM` and `SPONSOR_DAILY_PER_ACCOUNT`, with the
- * defaults for anything unset or unreadable. Zero is read as zero: a budget
+ * `SPONSOR_DAILY_BUDGET_XLM`, `SPONSOR_DAILY_PER_ACCOUNT` and
+ * `SPONSOR_DAILY_PER_ACCOUNT_XLM`, with the defaults for anything unset or unreadable. Zero is read as zero: a budget
  * of nothing sponsors nothing, which is a way to switch sponsorship off
  * without removing the key.
  */
 export function budgetLimits(env: Env = process.env): BudgetLimits {
-  let dailyStroops = BigInt(DEFAULT_DAILY_BUDGET_XLM * STROOPS_PER_XLM)
-  const xlm = env['SPONSOR_DAILY_BUDGET_XLM']?.trim()
-  if (xlm !== undefined && xlm !== '') {
-    const parsed = Number(xlm)
-    if (Number.isFinite(parsed) && parsed >= 0) {
-      dailyStroops = BigInt(Math.round(parsed * STROOPS_PER_XLM))
-    }
-  }
+  const dailyStroops = readXlm(
+    env['SPONSOR_DAILY_BUDGET_XLM'],
+    BigInt(DEFAULT_DAILY_BUDGET_XLM * STROOPS_PER_XLM)
+  )
+  const perAccountStroops = readXlm(
+    env['SPONSOR_DAILY_PER_ACCOUNT_XLM'],
+    BigInt(DEFAULT_DAILY_PER_ACCOUNT_XLM * STROOPS_PER_XLM)
+  )
 
   let perAccount = DEFAULT_DAILY_PER_ACCOUNT
   const count = env['SPONSOR_DAILY_PER_ACCOUNT']?.trim()
   if (count !== undefined && /^\d+$/.test(count)) perAccount = Number(count)
 
-  return { dailyStroops, perAccount }
+  return { dailyStroops, perAccount, perAccountStroops }
 }
 
 /** The UTC calendar day, which is the day the ledger keys on. */
@@ -56,7 +71,17 @@ export function dayOf(now: Date): string {
  * be the atomic step and this the plain comparison.
  */
 export function withinBudget(usage: DayUsage, limits: BudgetLimits): boolean {
-  return usage.totalStroops <= limits.dailyStroops && usage.accountCount <= limits.perAccount
+  return budgetRefusal(usage, limits) === undefined
+}
+
+/** The limit the day went over with this reservation on it, if any. */
+export function budgetRefusal(usage: DayUsage, limits: BudgetLimits): BudgetRefusal | undefined {
+  if (usage.totalStroops > limits.dailyStroops) return 'daily_budget'
+  if (usage.accountCount > limits.perAccount) return 'account_count_cap'
+  if (limits.perAccountStroops !== undefined && usage.accountStroops > limits.perAccountStroops) {
+    return 'account_fee_cap'
+  }
+  return undefined
 }
 
 export interface BudgetReport {

@@ -84,13 +84,21 @@ describe('budgetLimits', () => {
   it('defaults to 50 XLM a day and 20 submissions an account', () => {
     expect(DEFAULT_DAILY_BUDGET_XLM).toBe(50)
     expect(DEFAULT_DAILY_PER_ACCOUNT).toBe(20)
-    expect(budgetLimits({})).toEqual({ dailyStroops: BigInt(500_000_000), perAccount: 20 })
+    expect(budgetLimits({})).toEqual({
+      dailyStroops: BigInt(500_000_000),
+      perAccount: 20,
+      perAccountStroops: BigInt(50_000_000),
+    })
   })
 
   it('reads the environment, XLM with decimals', () => {
     expect(
       budgetLimits({ SPONSOR_DAILY_BUDGET_XLM: '12.5', SPONSOR_DAILY_PER_ACCOUNT: '3' })
-    ).toEqual({ dailyStroops: BigInt(125_000_000), perAccount: 3 })
+    ).toEqual({
+      dailyStroops: BigInt(125_000_000),
+      perAccount: 3,
+      perAccountStroops: BigInt(50_000_000),
+    })
   })
 
   it('takes zero as zero: a budget of nothing sponsors nothing', () => {

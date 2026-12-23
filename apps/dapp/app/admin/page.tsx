@@ -9,6 +9,7 @@ import {
   formatNgn,
   formatPercent,
   formatUsd,
+  formatXlm,
   kindLabel,
 } from '../../components/admin/stats'
 
@@ -31,10 +32,12 @@ export default function AdminOverviewPage(): JSX.Element {
         hint="Everything people did on the chain and network chosen above, over the chosen dates."
       />
       <WithStats>
-        {({ overview, series, kinds, pairs, chains, types, venues, naira }) => {
+        {({ overview, series, kinds, pairs, chains, types, venues, naira, sponsorDays }) => {
           const ngnPaid = naira.reduce((t, n) => t + n.ngn, 0)
           const ngnOrders = naira.reduce((t, n) => t + n.orders, 0)
           const valued = kinds.filter((k) => k.volumeUsd > 0 && COUNTED.includes(k.kind))
+          const sponsoredXlm = sponsorDays.reduce((t, d) => t + d.feesXlm, 0)
+          const sponsoredTxs = sponsorDays.reduce((t, d) => t + d.transactions, 0)
           return (
             <>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -171,6 +174,29 @@ export default function AdminOverviewPage(): JSX.Element {
                   />
                 </Panel>
               </div>
+
+              {everyChain || scope.chain === 'stellar' ? (
+                <Panel
+                  title="Sponsored fees per day"
+                  hint={
+                    sponsoredTxs === 0
+                      ? 'Network fees Intent paid for people, in XLM.'
+                      : `${formatXlm(sponsoredXlm)} paid for ${formatCount(sponsoredTxs)} transaction${sponsoredTxs === 1 ? '' : 's'} in this period.`
+                  }
+                >
+                  {sponsorDays.length === 0 ? (
+                    <EmptyNote>Intent paid no fees in this period.</EmptyNote>
+                  ) : (
+                    <TrendChart
+                      label="XLM paid"
+                      color="var(--series-2)"
+                      data={sponsorDays.map((d) => ({ day: d.day, value: d.feesXlm }))}
+                      format={(v) => v.toLocaleString('en-US', { maximumFractionDigits: 4 })}
+                      allowDecimals
+                    />
+                  )}
+                </Panel>
+              ) : null}
             </>
           )
         }}

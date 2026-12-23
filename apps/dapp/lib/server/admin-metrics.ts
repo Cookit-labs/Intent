@@ -4,6 +4,7 @@ import { getNairaOrderRepo } from '../naira/orders'
 import { getAnalyticsRepo, type ExecutionChain } from './analytics'
 import { databaseConfigured, getPool, withTimeout, type QueryFn } from './db'
 import { reportError } from './report'
+import { dayTotalKey } from './sponsor-ledger'
 
 /**
  * The numbers the admin dashboard shows, read from the usage log.
@@ -33,6 +34,7 @@ export const RANGES: readonly RangeKey[] = ['7d', '30d', '90d', 'all']
 export const HEADLINE_KINDS = ['swap', 'plan', 'offer', 'send', 'offramp', 'unknown'] as const
 
 const DAY_MS = 86_400_000
+const STROOPS_PER_XLM = 10_000_000
 
 /**
  * A row's dollar value. Rows logged while the price oracle was slow have no
@@ -139,6 +141,13 @@ export interface SeriesPoint {
   failed: number
   volumeUsd: number
   wallets: number
+}
+
+/** What the fee sponsor paid on a day, from its ledger. */
+export interface SponsorDay {
+  day: string
+  feesXlm: number
+  transactions: number
 }
 
 export interface KindRow {
@@ -352,6 +361,7 @@ export interface NairaReport {
 export interface MetricsRepo {
   overview: (scope: Scope, now?: Date) => Promise<Overview>
   series: (scope: Scope, now?: Date) => Promise<SeriesPoint[]>
+  sponsorDays: (scope: Scope, now?: Date) => Promise<SponsorDay[]>
   byKind: (scope: Scope, now?: Date) => Promise<KindRow[]>
   pairs: (scope: Scope, now?: Date) => Promise<PairRow[]>
   byChain: (scope: Scope, now?: Date) => Promise<ChainRow[]>
@@ -486,6 +496,36 @@ export function createMetricsRepo(query: QueryFn): MetricsRepo {
         rangeStart(scope.range, now),
         now
       )
+    },
+
+    async sponsorDays(scope, now = new Date()) {
+      // Fees are paid on Stellar only.
+      if ((scope.chain ?? 'all') !== 'all' && scope.chain !== 'stellar') return []
+      const from = rangeStart(scope.range, now)
+      const { rows } = await orEmpty(
+        query(
+          `SELECT day, stroops, count FROM sponsor_ledger
+           WHERE account = $1 AND ($2::date IS NULL OR day >= $2::date)
+           ORDER BY day`,
+          [dayTotalKey(scope.network), from === null ? null : from.toISOString().slice(0, 10)]
+        )
+      )
+      const byDay = new Map(
+        rows.map((r) => [
+          day(r['day']),
+          { feesXlm: num(r['stroops']) / STROOPS_PER_XLM, transactions: num(r['count']) },
+        ])
+      )
+      const first =
+        from ?? (rows[0] === undefined ? null : new Date(`${day(rows[0]['day'])}T00:00:00Z`))
+      if (first === null) return []
+      const out: SponsorDay[] = []
+      const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+      for (let t = first.getTime(); t <= end; t += DAY_MS) {
+        const key = new Date(t).toISOString().slice(0, 10)
+        out.push({ day: key, ...(byDay.get(key) ?? { feesXlm: 0, transactions: 0 }) })
+      }
+      return out
     },
 
     async byKind(scope, now) {

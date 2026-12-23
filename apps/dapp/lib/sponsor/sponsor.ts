@@ -8,7 +8,14 @@ import { Keypair } from '@stellar/stellar-sdk'
 
 import { databaseConfigured } from '../server/db'
 import { getSponsorLedger, type DayUsage, type SponsorLedger } from '../server/sponsor-ledger'
-import { budgetLimits, dayOf, describeBudget, withinBudget, type BudgetReport } from './budget'
+import {
+  budgetLimits,
+  budgetRefusal,
+  dayOf,
+  describeBudget,
+  type BudgetRefusal,
+  type BudgetReport,
+} from './budget'
 import { sponsorFee } from './fee-bump'
 
 /**
@@ -129,7 +136,8 @@ function warnLedgerUnreachable(e: unknown): void {
 }
 
 /**
- * Whether today has room for this fee, keeping it on the books when it does.
+ * Whether today has room for this fee, keeping it on the books when it does,
+ * and naming the limit it went over when it does not.
  *
  * Reserved first and judged on the result, rather than checked and then
  * recorded: two submissions racing for the last of the budget would each
@@ -143,13 +151,13 @@ function warnLedgerUnreachable(e: unknown): void {
  * over: the day stays over-counted, which is the safe direction for a cap,
  * and the refusal stands.
  */
-async function commitToBudget(
+export async function commitToBudget(
   account: string,
   feeStroops: bigint,
   env: Env,
   now: Date,
   ledger: SponsorLedger | undefined
-): Promise<boolean> {
+): Promise<BudgetRefusal | undefined> {
   const day = dayOf(now)
   let book: SponsorLedger
   let after: DayUsage
@@ -158,17 +166,18 @@ async function commitToBudget(
     after = await book.record(day, account, feeStroops)
   } catch (e) {
     warnLedgerUnreachable(e)
-    return true
+    return undefined
   }
 
-  if (withinBudget(after, budgetLimits(env))) return true
+  const refusal = budgetRefusal(after, budgetLimits(env))
+  if (refusal === undefined) return undefined
 
   try {
     await book.release(day, account, feeStroops)
   } catch (e) {
     warnLedgerUnreachable(e)
   }
-  return false
+  return refusal
 }
 
 /**
@@ -239,14 +248,14 @@ export async function sponsorForSubmission(
   // Checked after the bump is built rather than before, because the fee the
   // budget has to hold is the one the bump names, and the bump is the only
   // place it is computed. Building one is local and costs nothing.
-  const room = await commitToBudget(
+  const refusal = await commitToBudget(
     account,
     BigInt(bumped.feeStroops),
     env,
     options.now ?? new Date(),
     options.ledger
   )
-  if (!room) return { xdr: signedXdr, sponsored: false, reason: 'budget' }
+  if (refusal !== undefined) return { xdr: signedXdr, sponsored: false, reason: 'budget' }
 
   return { xdr: bumped.xdr, sponsored: true, feeStroops: bumped.feeStroops }
 }

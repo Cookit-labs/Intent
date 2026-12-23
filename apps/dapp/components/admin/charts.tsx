@@ -64,6 +64,8 @@ interface TrendProps {
   label: string
   color?: string
   height?: number
+  /** For a measure that is fractional, such as fees in XLM. */
+  allowDecimals?: boolean
 }
 
 /** One measure over days. A single series, so no legend: the card's title names it. */
@@ -73,6 +75,7 @@ export function TrendChart({
   label,
   color = SERIES[0],
   height = 240,
+  allowDecimals = false,
 }: TrendProps): JSX.Element {
   const id = `trend-${label.replace(/\W+/g, '')}`
   return (
@@ -100,7 +103,7 @@ export function TrendChart({
             tickLine={false}
             axisLine={false}
             width={56}
-            allowDecimals={false}
+            allowDecimals={allowDecimals}
           />
           <Tooltip
             cursor={{ stroke: 'hsl(var(--muted-foreground))', strokeDasharray: 3 }}

@@ -34,11 +34,22 @@ export async function sponsorForRequest(
   account: string,
   options: SponsorForSubmissionOptions = {}
 ): Promise<SponsoredSubmission> {
-  if (
-    gateEnabled(options.env ?? process.env, isMultiNetwork() ? activeNetwork() : undefined) &&
-    readSessionFromRequest(request) === undefined
-  ) {
+  if (lacksSession(request, options.env)) {
     return { xdr: signedXdr, sponsored: false, reason: 'no_session' }
   }
   return sponsorForSubmission(signedXdr, account, options)
+}
+
+/**
+ * Whether the gate is on and the request carries no session it issued: the
+ * case in which the sponsor pays for nothing.
+ */
+export function lacksSession(
+  request: Request,
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  return (
+    gateEnabled(env, isMultiNetwork() ? activeNetwork() : undefined) &&
+    readSessionFromRequest(request) === undefined
+  )
 }
