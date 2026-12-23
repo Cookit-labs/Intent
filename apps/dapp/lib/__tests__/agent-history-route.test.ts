@@ -1,4 +1,4 @@
-import { Keypair } from '@stellar/stellar-sdk'
+import { Keypair, StrKey } from '@stellar/stellar-sdk'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
@@ -56,6 +56,18 @@ describe('GET /api/agents/history', () => {
     expect(historyForAccount).toHaveBeenCalledWith(
       expect.objectContaining({ account: ACCOUNT, page: 1 })
     )
+  })
+
+  it('reads a smart account, on the Stellar network in use, and checks its checksum', async () => {
+    const { GET } = await import('../../app/api/agents/history/route')
+    const account = StrKey.encodeContract(Buffer.alloc(32, 7))
+    expect((await GET(get(`?account=${account}`))).status).toBe(200)
+    expect(historyForAccount).toHaveBeenCalledWith(
+      expect.objectContaining({ account, network: 'testnet' })
+    )
+
+    const typo = account.slice(0, -1) + (account.endsWith('A') ? 'B' : 'A')
+    expect((await GET(get(`?account=${typo}`))).status).toBe(400)
   })
 
   it('clamps an out-of-range page to a sane default', async () => {

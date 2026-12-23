@@ -1,0 +1,88 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import { readLocally, understand } from '../understand'
+
+const swap = {
+  outcome: 'act',
+  action: 'swap',
+  tokenIn: 'XLM',
+  tokenOut: 'USDC',
+  amountUsd: 50,
+  amountStated: true,
+  amountIsUsd: false,
+  amountOf: 'sent',
+  followOn: null,
+  style: 'market',
+  instruction: 'Swap 50 XLM to USDC',
+}
+
+function ask(answer: Record<string, unknown>, text = 'something') {
+  const read = vi.fn(() => Promise.resolve(answer))
+  return { read, answer: understand({ read }, [{ role: 'user', content: text }], [], 'C') }
+}
+
+describe('understanding a message', () => {
+  it.each([
+    ['Send 25 USDC to deon.xlm', { kind: 'send', asset: 'USDC', amount: '25', to: 'deon.xlm' }],
+    [
+      'pay 1,250.5 xlm to deon.xlm.',
+      { kind: 'send', asset: 'XLM', amount: '1250.5', to: 'deon.xlm' },
+    ],
+    ['Off-ramp 20 USDC to my bank', { kind: 'offramp', amount: '20' }],
+    ['cash out $20', { kind: 'offramp', amount: '20' }],
+    ['Send ₦20,000 to my bank', { kind: 'offramp' }],
+  ])('reads "%s" without a model', async (text, expected) => {
+    const { read, answer } = ask({}, text)
+    await expect(answer).resolves.toEqual(expected)
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    'Send 25 USDC to my friend',
+    'How does an off-ramp work?',
+    'Swap 5 XLM to USDC and send it to my bank',
+  ])('leaves "%s" to the backend', (text) => {
+    expect(readLocally(text)).toBeUndefined()
+  })
+
+  it('races a swap with the reading it was given', async () => {
+    await expect(ask(swap).answer).resolves.toEqual({
+      kind: 'race',
+      body: {
+        chain: 'stellar',
+        text: 'Swap 50 XLM to USDC',
+        account: 'C',
+        reading: {
+          tokenIn: 'XLM',
+          tokenOut: 'USDC',
+          amount: 50,
+          amountIsUsd: false,
+          amountOf: 'sent',
+          style: 'market',
+        },
+      },
+    })
+  })
+
+  it.each([
+    [{ ...swap, action: 'supply' }, "can't do that from the phone"],
+    [{ ...swap, style: 'limit' }, "can't do that from the phone"],
+    [{ ...swap, followOn: { kind: 'offramp' } }, 'one thing at a time'],
+    [{ ...swap, amountStated: false, amountUsd: 0 }, 'How much'],
+    [{ outcome: 'unavailable', reason: 'unreadable' }, "can't read that"],
+    [{ outcome: 'help', reply: 'I can cash out for you.' }, 'I can off-ramp for you.'],
+  ])('says so instead of racing %#', async (answer, words) => {
+    await expect(ask(answer).answer).resolves.toMatchObject({
+      kind: 'say',
+      text: expect.stringContaining(words) as string,
+    })
+  })
+
+  it('keeps a question open for the answer', async () => {
+    await expect(ask({ outcome: 'ask', question: 'Which token?' }).answer).resolves.toEqual({
+      kind: 'say',
+      text: 'Which token?',
+      asked: true,
+    })
+  })
+})
