@@ -8,7 +8,11 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "xyz.runintent.app"
+      "bundleIdentifier": "xyz.runintent.app",
+      "associatedDomains": ["webcredentials:runintent.xyz"],
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -23,6 +27,22 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "scheme": "intent"
+    "scheme": "intent",
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#ffffff",
+          "dark": {
+            "backgroundColor": "#0b0b0f"
+          }
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
   }
 }
