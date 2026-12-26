@@ -73,11 +73,20 @@ Session keys are not Signers. They are scoped permissions, described in [section
 ### What a signature carries
 
 Every passkey signature is a WebAuthn assertion: `authenticatorData`, `clientDataJSON` and the
-signature. The challenge in `clientDataJSON` is the hash of the chain's exact signature payload
-(the Soroban auth payload hash on Stellar, the `userOpHash` on ERC-4337), so a signature for one
-transaction can never authorise another. The verifier checks the challenge, the origin
-(`rpId`), the user-presence flag and the signature. Signatures arrive DER-encoded and are converted
-to 64-byte `r || s`, with S normalised to the low half where the verifier requires it.
+signature. The challenge in `clientDataJSON` commits to the chain's exact signature payload, so a
+signature for one transaction can never authorise another:
+
+- **Stellar:** a digest over the account, the Soroban auth payload hash and the context rules used,
+  `sha256(XDR({ account, context_rule_ids, signature_payload }))`. This is OpenZeppelin's format. A
+  passkey does not sign the payload hash directly, so a signature can't be moved to another account
+  or another rule either.
+- **ERC-4337:** the `userOpHash`.
+
+The verifier checks the challenge, the user-presence and user-verification flags, and the signature.
+On Stellar it does **not** check the origin or the `rpId`, following OpenZeppelin: the phone enforces
+those when it lets an app use a passkey, and the backend checks them at sign-in
+(Cookit-labs/Intent#206). Signatures arrive DER-encoded and are converted to 64-byte `r || s`, with S
+normalised to the low half where the verifier requires it.
 
 ## 3. Policies
 
@@ -121,6 +130,9 @@ oracle can never loosen a limit.
 | Raising         | Takes effect after **24 hours**. Cancellable by the main passkey during the delay. The account emits an event when it is queued and when it lands. |
 | On breach       | The whole transaction is refused. No partial transfer.                                                                                             |
 | Failure message | `DAILY_LIMIT_EXCEEDED`                                                                                                                             |
+
+On Stellar this needs a policy of our own: OpenZeppelin's spending limit policy counts only
+`transfer` calls, and everything in "What counts" has to be counted.
 
 The raise delay is what makes the limit worth having: a thief who unlocks the phone can lower the
 limit or spend within it, but has to wait a day to spend more, and the user gets a notification
@@ -169,15 +181,19 @@ A **Session** lets an Intent agent act for the user, inside narrow limits the ac
 
 ### 4.1 What a Session is
 
-| Field        | Meaning                                                                                                                               |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Session key  | A separate key: ed25519 or P-256, whichever the chain verifies cheaply. Not a passkey.                                                |
-| Scope        | A list of (contract, function) pairs, each optionally pinned to arguments: for a transfer, the one recipient; for a swap, the tokens. |
-| Per-call cap | The most one call may move, per asset.                                                                                                |
-| Per-day cap  | The most the Session may move in a rolling 24 hours, per asset. Also counts against the account's daily limit.                        |
-| Total cap    | Optional. The most it may move over its whole life ("up to ₦20,000 a month until June" becomes a per-period cap and an expiry).       |
-| Expiry       | A ledger, block or timestamp. At most 180 days from grant. No Session is open-ended.                                                  |
-| Label        | The plain sentence the user approved, stored off-chain with the Session's ID and shown in the Sessions screen.                        |
+| Field          | Meaning                                                                                                                                                                                          |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Session key    | A separate key: ed25519 or P-256, whichever the chain verifies cheaply. Not a passkey.                                                                                                           |
+| Scope          | A list of (contract, function) pairs, each optionally pinned to arguments: for a transfer, the one recipient; for a swap, the tokens.                                                            |
+| Per-call cap   | The most one call may move, per asset.                                                                                                                                                           |
+| Per-day cap    | The most the Session may move in a rolling 24 hours, per asset. Also counts against the account's daily limit.                                                                                   |
+| Per-period cap | Optional. A period in whole days (1 to 180) and the most the Session may move in any rolling window of that length, per asset. "Up to ₦20,000 a month" is a 30-day period with a cap of ₦20,000. |
+| Total cap      | Optional. The most it may move over its whole life, per asset.                                                                                                                                   |
+| Expiry         | A ledger, block or timestamp. At most 180 days from grant. No Session is open-ended.                                                                                                             |
+| Label          | The plain sentence the user approved, stored off-chain with the Session's ID and shown in the Sessions screen.                                                                                   |
+
+Every cap that is set applies to every call, and the tightest one wins. The contract knows days, not
+calendar months, so the app never says "a month" for a cap the account enforces over 30 days.
 
 USD caps are converted to asset amounts at grant time, exactly as in [section 3.1](#31-units-and-how-usd-becomes-an-asset-amount).
 
@@ -200,7 +216,8 @@ checks this, not the backend.
 - **Where the key lives.** On the device a Session only runs while the phone is online; in a
   server-side signer it runs any time but is a target. Cookit-labs/Intent#209 decides. Either way,
   the on-chain caps are the safety net: a stolen session key can move at most the per-day cap,
-  only to the scoped contracts and recipients, until it expires or is revoked.
+  and the per-period and total caps where they are set, only to the scoped contracts and recipients,
+  until it expires or is revoked.
 
 ### 4.4 What the user sees before approving
 
@@ -208,7 +225,8 @@ The approval sheet shows, in this order and in plain words:
 
 1. **What it does**: one sentence built from the scope, for example "Pay Ikeja Electric".
 2. **How much**: the per-call cap and the per-period cap, in naira or dollars, with the asset
-   amount underneath: "Up to ₦20,000 each time, once a month (about 13 USDC)".
+   amount underneath: "Up to ₦20,000 each time, and ₦20,000 in any 30 days (about 13 USDC)". If the task
+   repeats and no per-period cap is set, the sheet states what the per-day cap allows instead.
 3. **Until when**: the expiry as a date: "Until 30 June 2027".
 4. **Where it can send**: the recipient or the venue by name, with the address one tap away.
 5. **What it can't do**: one fixed line: "It can't take more than this, send anywhere else, or
@@ -237,6 +255,10 @@ description.
 4. **Swap.** After 48 hours, anyone may call `complete_recovery`. In one step the old main passkey
    is removed and the new one becomes main. Active Sessions are revoked in the same step, since
    they were granted by a key that may be in an attacker's hands. Policies stay as they were.
+   Recovery passkeys stay too, so the app then asks the user to review them: whoever held the old
+   phone may have added one of their own.
+
+Removing a recovery passkey also cancels a pending recovery, since that passkey may have started it.
 
 During the delay the account works normally for the old main passkey, so a user who finds their
 phone just cancels. A recovery passkey can never spend, so an attacker holding one can only start a
@@ -278,7 +300,7 @@ signer set in the deploy call.
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Stellar                          | Contract ID from the Intent factory's address and `account_seed` as the deployer salt (`HashIDPreimage::ContractId`). `predict_address` on the factory. |
 | Ethereum, Base, Monad, Avalanche | `CREATE2` from the Intent factory with `account_seed` as the salt and the account's init code hash, the same on every EVM chain.                        |
-| Sui                              | Derived from the passkey's public key by Sui itself (`flag 0x06                                                                                         |     | pubkey`); no salt. |
+| Sui                              | Derived from the passkey's public key by Sui itself (flag `0x06`, then the key); no salt.                                                               |
 | Solana                           | A PDA of the smart-wallet program, seeds `["intent", account_seed]`.                                                                                    |
 | NEAR                             | Open research ([section 8](#8-chain-table)).                                                                                                            |
 
@@ -388,6 +410,8 @@ sentence the app shows. The contract returns the code; the app owns the wording.
 | `SESSION_OUT_OF_SCOPE` | Session                          | "Your automatic payment tried something you didn't allow, so it was stopped."                                     |
 | `SESSION_CALL_CAP`     | Session                          | "This automatic payment was more than the ₦20,000 you allowed each time, so nothing was sent."                    |
 | `SESSION_DAILY_CAP`    | Session                          | "This automatic payment has reached its limit for today."                                                         |
+| `SESSION_PERIOD_CAP`   | Session                          | "This automatic payment has used the ₦20,000 you allowed for these 30 days. It can run again on 14 July."         |
+| `SESSION_TOTAL_CAP`    | Session                          | "This automatic payment has used everything you allowed it. Set it up again to keep it going."                    |
 | `SESSION_EXPIRED`      | Session                          | "This automatic payment ended on 30 June. Set it up again to keep it going."                                      |
 | `SESSION_REVOKED`      | Session                          | "You stopped this automatic payment."                                                                             |
 | `SESSION_FORBIDDEN_OP` | Session                          | "Automatic payments can't change your account."                                                                   |
