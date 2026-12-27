@@ -376,6 +376,24 @@ describe("a wallet's agent history", () => {
     expect(page.entries[0]?.winningModel).toBe('deepseek-chat')
   })
 
+  it('says when the transaction did not go through', async () => {
+    await repo.recordRace(raceRecordFrom(race))
+    await repo.recordExecution({
+      network: 'mainnet',
+      account: 'GWALLET',
+      kind: 'swap',
+      feeSponsored: false,
+      ok: false,
+      failure: 'rejected',
+      hash: 'HASH1',
+      raceId: race.id,
+      at: new Date('2026-10-07T10:00:05.000Z'),
+    })
+
+    const page = await repo.historyForAccount({ network: 'mainnet', account: 'GWALLET' })
+    expect(page.entries[0]).toMatchObject({ executedHash: 'HASH1', executedOk: false })
+  })
+
   it("never returns another account's races", async () => {
     await repo.recordRace(raceRecordFrom(race))
     await repo.recordExecution({

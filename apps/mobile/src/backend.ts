@@ -8,6 +8,10 @@ import { createMoneyApi, type Spend } from './money/api'
 import { createSpend } from './money/spend'
 
 const network = process.env.EXPO_PUBLIC_STELLAR_NETWORK as string | undefined
+// The backend's default is testnet, where a real deposit would be lost.
+if (!__DEV__ && network !== 'testnet' && network !== 'mainnet') {
+  throw new Error('This build needs EXPO_PUBLIC_STELLAR_NETWORK set to testnet or mainnet.')
+}
 
 let signedOut: (() => void) | undefined
 

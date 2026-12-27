@@ -78,6 +78,16 @@ describe('understanding a message', () => {
     })
   })
 
+  it.each([
+    ['I want to off-ramp 50 USDC', { tokenIn: 'USDC', amountUsd: 50 }, { amount: '50' }],
+    ['I want to off-ramp 50 XLM', { tokenIn: 'XLM', amountUsd: 50 }, {}],
+    ['I want to off-ramp $50 of XLM', { tokenIn: 'XLM', amountUsd: 50, amountIsUsd: true }, {}],
+    ['I want 20,000 naira off-ramped', { tokenIn: 'USDC', amountUsd: 20000 }, {}],
+  ])('only fills in an amount of USDC for "%s"', async (text, reading, filled) => {
+    const answer = { outcome: 'act', action: 'offramp', amountStated: true, ...reading }
+    await expect(ask(answer, text).answer).resolves.toEqual({ kind: 'offramp', ...filled })
+  })
+
   it('keeps a question open for the answer', async () => {
     await expect(ask({ outcome: 'ask', question: 'Which token?' }).answer).resolves.toEqual({
       kind: 'say',

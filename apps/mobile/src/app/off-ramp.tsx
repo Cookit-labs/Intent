@@ -266,6 +266,9 @@ function Review({
   onEdit: () => void
 }) {
   const [now, setNow] = useState(Date.now)
+  // Stays true: a refusal after a lost answer doesn't say the first try failed.
+  const [unsure, setUnsure] = useState(false)
+  const onUnsure = useCallback(() => setUnsure(true), [])
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
@@ -282,14 +285,17 @@ function Review({
           disabled={left === 0}
           onDone={onPaid}
           onEdit={onEdit}
+          onUnsure={onUnsure}
         />
       }
     >
       <Headline light="check the name, then" bold="send." />
       <Body>
-        {left === 0
-          ? 'Time is up, so this rate is gone. Nothing was taken. Go back to get a new one.'
-          : `This rate is locked for ${clock}.`}
+        {unsure
+          ? 'This off-ramp may have gone through. Check your balance and Activity before you start another.'
+          : left === 0
+            ? 'Time is up, so this rate is gone. Go back to get a new one.'
+            : `This rate is locked for ${clock}.`}
       </Body>
       <Details rows={rowsFor(order)} />
     </Screen>

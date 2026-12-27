@@ -10,10 +10,12 @@ import type { Assertion } from '../account/types'
  * wallet to sign, which a smart account can't do. So every payment goes through the account service
  * (Cookit-labs/Intent#204, not merged yet), whose actions are chosen here:
  *
- *   POST /accounts/build   { action: 'transfer', asset, amount, to, memo?, memoType? }
+ *   POST /accounts/build   { action: 'transfer', asset, amount, to }
  *                          { action: 'swap', quote, slippageBps }
  *                          { action: 'offramp', orderId }          -> { envelope, payload }
  *   POST /accounts/submit  { envelope, credential }                -> { hash? }
+ *                          or { ok: false, reason }, where `unconfirmed` and `network_error` mean
+ *                          the payment may still go through
  */
 
 /** Quotes ask several exchanges, and orders ask the payout provider. */
@@ -25,8 +27,6 @@ export type Spend =
       asset: string
       amount: string
       to: string
-      memo?: string
-      memoType?: string
     }
   | { action: 'swap'; quote: Quote; slippageBps: number }
   | { action: 'offramp'; orderId: string }
@@ -89,6 +89,8 @@ export interface Race {
   sizeUsd: number | null
   winner: string | null
   executedHash: string | null
+  /** False when the swap failed, or was never confirmed. */
+  executedOk: boolean
 }
 
 export interface MoneyApi {
@@ -109,6 +111,9 @@ export interface MoneyApi {
   read(body: unknown, signal?: AbortSignal): Promise<Record<string, unknown>>
   compete(body: unknown, signal: AbortSignal): Promise<Response>
 }
+
+/** The submit answers that don't say whether the payment went through. */
+const NO_VERDICT = ['unconfirmed', 'network_error']
 
 /** The backend's sentence for a person, if it gave one. A bare code like `no_route` is not one. */
 export function reasonIn(body: unknown): string | undefined {
@@ -144,13 +149,18 @@ export function createMoneyApi(call: Call): MoneyApi {
       json<Built>('/accounts/build', ['envelope', 'payload'], { body: spend, timeoutMs: SLOW_MS }),
 
     async submit(envelope, credential, raceId) {
-      const body = await json<{ ok?: boolean; hash?: string }>('/accounts/submit', [], {
-        body: { envelope, credential },
-        timeoutMs: SLOW_MS,
-        // Credits the agent whose plan this is, and links it in history.
-        ...(raceId === undefined ? {} : { headers: { 'x-intent-race': raceId } }),
-      })
+      const body = await json<{ ok?: boolean; hash?: string; reason?: string }>(
+        '/accounts/submit',
+        [],
+        {
+          body: { envelope, credential },
+          timeoutMs: SLOW_MS,
+          // Credits the agent whose plan this is, and links it in history.
+          ...(raceId === undefined ? {} : { headers: { 'x-intent-race': raceId } }),
+        }
+      )
       if (body.ok === false) {
+        if (NO_VERDICT.includes(body.reason ?? '')) throw new Problem('unsure')
         const message = reasonIn(body)
         throw new Problem('refused', message === undefined ? {} : { message })
       }

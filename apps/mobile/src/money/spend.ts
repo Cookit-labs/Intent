@@ -42,7 +42,7 @@ export function createSpend(
       return await api.submit(signed.envelope, signed.credential, raceId)
     } catch (e) {
       const kind = e instanceof Problem ? e.kind : 'unknown'
-      if (kind === 'offline' || kind === 'backend-down') {
+      if (kind === 'offline' || kind === 'backend-down' || kind === 'unsure') {
         unsure = true
         throw new Problem('unsure', { cause: e })
       }

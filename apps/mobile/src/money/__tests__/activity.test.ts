@@ -23,6 +23,7 @@ const RACE: Race = {
   sizeUsd: 12.5,
   winner: 'a',
   executedHash: 'h',
+  executedOk: true,
 }
 
 describe('activity', () => {
@@ -37,5 +38,16 @@ describe('activity', () => {
       ['Off-ramp to Access Bank', '₦30,000.00'],
     ])
     expect(items[1]?.detail).toBe('Paid · 20 USDC')
+  })
+
+  it('leaves out a swap that failed, and tells two tries of one plan apart', async () => {
+    const failed = { ...RACE, executedHash: 'f', executedOk: false }
+    const again = { ...RACE, executedHash: 'h2' }
+    const items = await loadActivity(
+      { orders: () => Promise.resolve([]), races: () => Promise.resolve([failed, RACE, again]) },
+      'C'
+    )
+    expect(items).toHaveLength(2)
+    expect(new Set(items.map((item) => item.id)).size).toBe(2)
   })
 })

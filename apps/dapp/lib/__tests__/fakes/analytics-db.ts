@@ -335,6 +335,7 @@ export function fakeAnalyticsDb(): FakeAnalyticsDb {
               winning_model: winning?.model ?? null,
               reasoning: winning?.reasoning ?? null,
               executed_hash: e.hash,
+              executed_ok: e.ok,
             }
           })
           .filter((r): r is NonNullable<typeof r> => r !== undefined)

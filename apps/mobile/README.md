@@ -30,7 +30,8 @@ npx eas-cli@latest build --profile preview --platform ios --auto-submit
 ```
 
 `EXPO_PUBLIC_STELLAR_NETWORK` (`testnet` or `mainnet`) picks the network on a backend that serves both.
-Leave it out for the backend's default. `EXPO_PUBLIC_API_URL` points the app at another backend. It defaults to
+In development, leave it out for the backend's default. Other builds don't start without it, and `eas.json` sets
+it for each profile. `EXPO_PUBLIC_API_URL` points the app at another backend. It defaults to
 `https://app.runintent.xyz/api`.
 
 ## Passkeys and the domain
