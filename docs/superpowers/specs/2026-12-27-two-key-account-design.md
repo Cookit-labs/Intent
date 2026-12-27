@@ -1,6 +1,6 @@
 # Two-key account for Intent mobile
 
-Status: waiting for approval. Nothing here is built. If approved, it changes sections 2, 5 and 13 of
+Status: approved on 2026-12-27, with Turnkey for email recovery. Nothing here is built yet. It changes sections 2, 5 and 13 of
 [the smart account spec](../../smart-accounts.md).
 
 ## Why
@@ -81,14 +81,17 @@ factory can never change its account code, and it needs an outside security revi
 - One Face ID really covers both keys on a real iPhone and a real Android phone.
 - What each phone does to the phone key when the app is deleted. We assume it is lost.
 
-## Decision for the owner: who holds the email key
+## Who holds the email key
 
-An email can't sign, so somebody must hold a key and use it after the person enters an emailed code. The
-current spec says Intent holds no key at all. Choices:
+Not Intent. The owner does not want Intent to be a custodian, and the current spec already says Intent
+holds no key. An email can't sign, so a specialist company keeps the key and uses it only after the
+person proves they own the email. Fuse does this with Turnkey.
 
-1. **Intent holds it (recommended).** It can't move money or recover an account alone. But Intent could
-   refuse to help, and a break-in at Intent plus a stolen cloud account could start a recovery, which the
-   48 hours are there to catch. Legal advice is needed on whether this makes Intent a custodian.
-2. **A specialist company holds it.** Less for us to guard. Adds a cost and a dependency.
-3. **No email.** Only another device or a wallet. Nobody else is involved, but people with one phone are
-   poorly covered, and it isn't what Fuse does.
+- The key must be set up so that only the person can use it, not Intent. Turnkey allows both setups, so
+  this has to be checked in the security review.
+- It is still only a recovery key. With the company broken into, a thief also needs one of the person's
+  two keys, and the 48-hour wait still applies.
+- If the company closes or refuses, the two main keys still work and the person can choose another
+  recovery key.
+- Email is optional. A Stellar wallet or a passkey on another device works without any company.
+- A lawyer should confirm that this setup leaves Intent a non-custodian where we operate.
