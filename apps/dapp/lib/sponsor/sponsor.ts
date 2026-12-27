@@ -13,6 +13,7 @@ import {
   budgetRefusal,
   dayOf,
   describeBudget,
+  type BudgetLimits,
   type BudgetRefusal,
   type BudgetReport,
 } from './budget'
@@ -154,7 +155,7 @@ function warnLedgerUnreachable(e: unknown): void {
 export async function commitToBudget(
   account: string,
   feeStroops: bigint,
-  env: Env,
+  limits: BudgetLimits,
   now: Date,
   ledger: SponsorLedger | undefined
 ): Promise<BudgetRefusal | undefined> {
@@ -169,7 +170,7 @@ export async function commitToBudget(
     return undefined
   }
 
-  const refusal = budgetRefusal(after, budgetLimits(env))
+  const refusal = budgetRefusal(after, limits)
   if (refusal === undefined) return undefined
 
   try {
@@ -178,6 +179,20 @@ export async function commitToBudget(
     warnLedgerUnreachable(e)
   }
   return refusal
+}
+
+/** Gives back a fee that was reserved for a transaction that never went out. */
+export async function returnToBudget(
+  account: string,
+  feeStroops: bigint,
+  now: Date,
+  ledger: SponsorLedger | undefined
+): Promise<void> {
+  try {
+    await (ledger ?? (await getSponsorLedger())).release(dayOf(now), account, feeStroops)
+  } catch (e) {
+    warnLedgerUnreachable(e)
+  }
 }
 
 /**
@@ -251,7 +266,7 @@ export async function sponsorForSubmission(
   const refusal = await commitToBudget(
     account,
     BigInt(bumped.feeStroops),
-    env,
+    budgetLimits(env),
     options.now ?? new Date(),
     options.ledger
   )

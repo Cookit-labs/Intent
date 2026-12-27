@@ -5,6 +5,7 @@ import {
   DEFAULT_DAILY_BUDGET_XLM,
   DEFAULT_DAILY_PER_ACCOUNT,
   budgetLimits,
+  smartAccountLimits,
   dayOf,
   describeBudget,
   withinBudget,
@@ -87,7 +88,6 @@ describe('budgetLimits', () => {
     expect(budgetLimits({})).toEqual({
       dailyStroops: BigInt(500_000_000),
       perAccount: 20,
-      perAccountStroops: BigInt(50_000_000),
     })
   })
 
@@ -97,7 +97,6 @@ describe('budgetLimits', () => {
     ).toEqual({
       dailyStroops: BigInt(125_000_000),
       perAccount: 3,
-      perAccountStroops: BigInt(50_000_000),
     })
   })
 
@@ -112,6 +111,19 @@ describe('budgetLimits', () => {
     )
     expect(budgetLimits({ SPONSOR_DAILY_BUDGET_XLM: '-1' }).dailyStroops).toBe(BigInt(500_000_000))
     expect(budgetLimits({ SPONSOR_DAILY_PER_ACCOUNT: '2.5' }).perAccount).toBe(20)
+  })
+})
+
+describe('smartAccountLimits', () => {
+  it('adds a fee cap that web wallets do not have', () => {
+    expect(smartAccountLimits({})).toEqual({
+      ...budgetLimits({}),
+      perAccountStroops: BigInt(50_000_000),
+    })
+    expect(smartAccountLimits({ SPONSOR_DAILY_PER_ACCOUNT_XLM: '2' }).perAccountStroops).toBe(
+      BigInt(20_000_000)
+    )
+    expect(budgetLimits({ SPONSOR_DAILY_PER_ACCOUNT_XLM: '2' }).perAccountStroops).toBeUndefined()
   })
 })
 

@@ -10,6 +10,8 @@ import { SESSION_COOKIE } from '../server/session-constants'
 
 const sponsorSmartAccount = vi.fn()
 const submitted = vi.fn()
+const release = vi.fn(async () => undefined)
+let outcome: Record<string, unknown> = { ok: true, hash: 'h' }
 
 vi.mock('../server/rate-limit', () => ({ enforceRateLimit: async () => undefined }))
 vi.mock('../sponsor/smart-account', () => ({
@@ -18,7 +20,7 @@ vi.mock('../sponsor/smart-account', () => ({
 vi.mock('../swap/submit', () => ({
   submitSignedSwap: async (xdr: string) => {
     submitted(xdr)
-    return { ok: true, hash: 'h' }
+    return outcome
   },
 }))
 
@@ -38,6 +40,8 @@ beforeEach(() => {
   process.env['AUTH_SECRET'] = 'a'.repeat(48)
   sponsorSmartAccount.mockReset()
   submitted.mockReset()
+  release.mockClear()
+  outcome = { ok: true, hash: 'h' }
 })
 
 afterEach(() => {
@@ -56,7 +60,12 @@ describe('POST /api/sponsor/smart-account', () => {
 
   it('sponsors and submits with a session when the gate is on', async () => {
     process.env['ACCESS_GATE'] = 'on'
-    sponsorSmartAccount.mockResolvedValue({ ok: true, xdr: 'signed', feeStroops: '200000' })
+    sponsorSmartAccount.mockResolvedValue({
+      ok: true,
+      xdr: 'signed',
+      feeStroops: '200000',
+      release,
+    })
     const res = await POST(
       post(
         { xdr: 'x', account: ACCOUNT },
@@ -66,6 +75,18 @@ describe('POST /api/sponsor/smart-account', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({ ok: true, feeSponsored: true, feeStroops: '200000' })
     expect(submitted).toHaveBeenCalledWith('signed')
+  })
+
+  it.each([
+    [{ ok: true, hash: 'h' }, 1],
+    [{ ok: false, reason: 'rejected' }, 1],
+    [{ ok: false, reason: 'unconfirmed', hash: 'h' }, 0],
+    [{ ok: false, reason: 'network_error' }, 0],
+  ])('lets the next payment go only once this one is settled: %j', async (result, times) => {
+    outcome = result
+    sponsorSmartAccount.mockResolvedValue({ ok: true, xdr: 's', feeStroops: '1', release })
+    await POST(post({ xdr: 'x', account: ACCOUNT }))
+    expect(release).toHaveBeenCalledTimes(times)
   })
 
   it('answers a cap with 429 and says which one', async () => {

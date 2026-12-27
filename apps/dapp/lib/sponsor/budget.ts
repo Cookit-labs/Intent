@@ -21,7 +21,7 @@ type Env = Record<string, string | undefined>
 export interface BudgetLimits {
   dailyStroops: bigint
   perAccount: number
-  /** What any one account may have paid for it in a day. Unbounded when absent. */
+  /** What any one account may have paid for it in a day. Only smart accounts have this limit. */
   perAccountStroops?: bigint
 }
 
@@ -38,8 +38,8 @@ function readXlm(raw: string | undefined, fallback: bigint): bigint {
 }
 
 /**
- * `SPONSOR_DAILY_BUDGET_XLM`, `SPONSOR_DAILY_PER_ACCOUNT` and
- * `SPONSOR_DAILY_PER_ACCOUNT_XLM`, with the defaults for anything unset or unreadable. Zero is read as zero: a budget
+ * `SPONSOR_DAILY_BUDGET_XLM` and `SPONSOR_DAILY_PER_ACCOUNT`, with the
+ * defaults for anything unset or unreadable. Zero is read as zero: a budget
  * of nothing sponsors nothing, which is a way to switch sponsorship off
  * without removing the key.
  */
@@ -48,16 +48,26 @@ export function budgetLimits(env: Env = process.env): BudgetLimits {
     env['SPONSOR_DAILY_BUDGET_XLM'],
     BigInt(DEFAULT_DAILY_BUDGET_XLM * STROOPS_PER_XLM)
   )
-  const perAccountStroops = readXlm(
-    env['SPONSOR_DAILY_PER_ACCOUNT_XLM'],
-    BigInt(DEFAULT_DAILY_PER_ACCOUNT_XLM * STROOPS_PER_XLM)
-  )
 
   let perAccount = DEFAULT_DAILY_PER_ACCOUNT
   const count = env['SPONSOR_DAILY_PER_ACCOUNT']?.trim()
   if (count !== undefined && /^\d+$/.test(count)) perAccount = Number(count)
 
-  return { dailyStroops, perAccount, perAccountStroops }
+  return { dailyStroops, perAccount }
+}
+
+/**
+ * The same limits, plus `SPONSOR_DAILY_PER_ACCOUNT_XLM`: a smart account
+ * cannot fall back to paying its own fee, so what one can cost is bounded too.
+ */
+export function smartAccountLimits(env: Env = process.env): BudgetLimits {
+  return {
+    ...budgetLimits(env),
+    perAccountStroops: readXlm(
+      env['SPONSOR_DAILY_PER_ACCOUNT_XLM'],
+      BigInt(DEFAULT_DAILY_PER_ACCOUNT_XLM * STROOPS_PER_XLM)
+    ),
+  }
 }
 
 /** The UTC calendar day, which is the day the ledger keys on. */
