@@ -1,22 +1,33 @@
-import type { ChainSlug } from '@intent/types'
 import { router } from 'expo-router'
 
 import { useAccount } from '../account/AccountProvider'
+import { Story } from '../onboarding/Story'
 import { useTheme } from '../theme'
-import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
+import { Link } from '../ui/Link'
 import { Notice } from '../ui/Notice'
 import { Screen } from '../ui/Screen'
 import { Body, Headline, Text } from '../ui/Text'
+import { useFlag } from '../useFlag'
 import { useTask } from '../useTask'
-
-const CHAIN: ChainSlug = 'stellar'
 
 export default function Welcome() {
   const theme = useTheme()
   const { signIn } = useAccount()
   const { busy, problem, run } = useTask()
+  const [introduced, setIntroduced] = useFlag('introduced')
 
+  if (introduced === undefined) return null
+  if (!introduced) {
+    return (
+      <Story
+        onDone={(how) => {
+          setIntroduced(true)
+          if (how === 'finished') router.push('/demo')
+        }}
+      />
+    )
+  }
   return (
     <Screen
       footer={
@@ -34,16 +45,15 @@ export default function Welcome() {
             onPress={() => run(signIn)}
           />
           <Text color={theme.muted} style={{ fontSize: 13, textAlign: 'center', marginTop: 4 }}>
-            Mobile beta, built on {CHAIN === 'stellar' ? 'Stellar' : CHAIN}.
+            Mobile beta, built on Stellar.
           </Text>
         </>
       }
     >
-      <Headline light="a neobank you can" bold="talk to." />
-      <Body>
-        Hold dollars, pay your bills and send naira to anyone. Just tell Intent what you need.
-      </Body>
-      <Actions />
+      <Headline light="a new intelligence" bold="for your money." />
+      <Body>Say what you need. See exactly what will happen. Then you approve it.</Body>
+      <Link label="Try it with a sample account" onPress={() => router.push('/demo')} />
+      <Link label="Watch the introduction again" onPress={() => setIntroduced(false)} />
     </Screen>
   )
 }

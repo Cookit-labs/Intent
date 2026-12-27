@@ -55,11 +55,13 @@ function Screens() {
     >
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="demo" />
         <Stack.Screen name="create" />
       </Stack.Protected>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="recovery" />
+        <Stack.Screen name="receive" />
         <Stack.Screen name="send" />
         <Stack.Screen name="swap" />
         <Stack.Screen name="off-ramp" />

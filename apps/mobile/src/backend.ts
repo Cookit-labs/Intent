@@ -13,6 +13,9 @@ if (!__DEV__ && network !== 'testnet' && network !== 'mainnet') {
   throw new Error('This build needs EXPO_PUBLIC_STELLAR_NETWORK set to testnet or mainnet.')
 }
 
+/** What a deposit must be sent on. Anything that isn't mainnet is play money. */
+export const NETWORK_NAME = network === 'mainnet' ? 'Stellar' : 'Stellar testnet'
+
 let signedOut: (() => void) | undefined
 
 /** Hears when the backend ends the session. Returns how to stop. */

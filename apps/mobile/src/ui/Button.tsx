@@ -49,7 +49,7 @@ export function Button({
 const styles = StyleSheet.create({
   button: {
     minHeight: 54,
-    borderRadius: 27,
+    borderRadius: 16,
     paddingHorizontal: 20,
     paddingVertical: 12,
     alignItems: 'center',

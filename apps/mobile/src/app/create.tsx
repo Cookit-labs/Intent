@@ -16,6 +16,10 @@ const POINTS = [
     text: 'Saved to your iCloud or Google account, so a new phone can open it too.',
   },
   { d: ICONS.face, text: 'Your phone asks twice: once to make your key, once to sign you in.' },
+  {
+    d: ICONS.key,
+    text: "Intent can't replace your key. If you lose every device that has it, nobody can get your money back, so add a second device once you have money in.",
+  },
 ]
 
 export default function Create() {
