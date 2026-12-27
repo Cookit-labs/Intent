@@ -38,11 +38,9 @@ describe('takeSponsorTurn', () => {
       await turn.release()
       return turn.sequence
     }
-    expect(await Promise.all([send(), send(), send()])).toEqual([
-      BigInt(11),
-      BigInt(12),
-      BigInt(13),
-    ])
+    const numbers = await Promise.all([send(), send(), send()])
+    // Whoever asks first once the sponsor is free goes next, so the order is not fixed.
+    expect(numbers.sort((a, b) => Number(a - b))).toEqual([BigInt(11), BigInt(12), BigInt(13)])
   })
 
   it('gives up when the sponsor stays busy', async () => {

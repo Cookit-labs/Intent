@@ -1,20 +1,19 @@
 {
-  "_comment": "Intents the agent layer is scored against. Covers every IntentType, the three examples shown in the composer (they are the demo path, so they must be excellent), and adversarial cases. Scoring is programmatic — see runner.ts. There is deliberately no LLM judge: a model grading its own competition is neither reproducible nor cheap.",
+  "_comment": "Intents the agent layer is scored against. Covers every IntentType, the original demo path, and adversarial cases. Scoring is programmatic — see runner.ts. There is deliberately no LLM judge: a model grading its own competition is neither reproducible nor cheap.",
   "cases": [
     {
       "id": "demo-accumulate",
       "text": "Accumulate 2 ETH below $3,200",
-      "note": "Shown in the composer. The target is below market, so a good agent says so rather than promising a fill it cannot make."
+      "note": "The target is below market, so a good agent says so rather than promising a fill it cannot make."
     },
     {
       "id": "demo-hedge",
-      "text": "Hedge 15,000 USDC exposure",
-      "note": "Shown in the composer."
+      "text": "Hedge 15,000 USDC exposure"
     },
     {
       "id": "demo-rebalance",
       "text": "Rebalance to 60 / 40 ETH · USDC",
-      "note": "Shown in the composer. Contains a non-ASCII separator and two numbers, which the parser has historically read as a size."
+      "note": "Contains a non-ASCII separator and two numbers, which the parser has historically read as a size."
     },
     { "id": "market-buy", "text": "Buy 5 ETH now" },
     { "id": "market-sell", "text": "Sell 3 ETH at market" },

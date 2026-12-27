@@ -19,7 +19,7 @@ describe('capabilitySheet per chain', () => {
     expect(sheet).toContain('Agents compete')
     expect(sheet).toContain('Supply:')
     expect(sheet).toContain('Stake:')
-    expect(sheet).not.toMatch(/Accumulate|Hedge|limit order/)
+    expect(sheet).not.toMatch(/Accumulate|Hedge/)
   })
 
   it('says agents compete on Solana and Sui now their venues can be quoted', () => {
@@ -139,14 +139,21 @@ describe('capabilitySheet multi-step forms', () => {
     const sheet = await sheetWith('k')
     expect(sheet('solana')).toContain("Native SOL can't be sent yet")
     expect(sheet('sui')).toContain("Native SUI can't be sent yet")
-    expect(sheet('near')).toContain("Native NEAR can't be sent yet")
-    expect(sheet('avalanche')).not.toContain("can't be sent yet")
+    for (const chain of ['near', 'avalanche', 'monad']) {
+      expect(sheet(chain)).not.toContain("can't be sent yet")
+    }
+    expect(sheet('near')).toMatch(/Send: send USDC, NEAR/)
   }, 60_000)
 
-  it('keeps limit orders listed as not available, and lists every token in a balance', async () => {
+  it('offers limit orders wherever a venue takes them, and lists a balance', async () => {
     const sheet = await sheetWith('k')
+    for (const chain of ['solana', 'sui', 'near', 'avalanche']) {
+      expect(sheet(chain)).toMatch(/Limit order:/)
+      expect(sheet(chain)).not.toMatch(/not available on this chain/)
+    }
+    expect(sheet('monad')).toContain('Limit orders are not available on this chain.')
+    expect(sheet('monad')).not.toMatch(/Limit order:/)
     for (const chain of ['solana', 'sui', 'near', 'avalanche', 'monad']) {
-      expect(sheet(chain)).toContain('Limit orders are not available off Stellar')
       expect(sheet(chain)).toMatch(/Balance:/)
       expect(sheet(chain)).not.toContain('unlisted')
     }
@@ -231,9 +238,10 @@ describe('the prompt off Stellar', () => {
         return new Response('{}', { status: 200 })
       }) as unknown as typeof fetch
       await orchestrateWithLlm([{ role: 'user', content: 'hi' }], { apiKey: 'k', chain, fetchImpl })
-      const said = system
-        .replace('Limit orders are not available off Stellar.', '')
-        .replace('The person is on the chain named in the facts below, not on Stellar.', '')
+      const said = system.replace(
+        'The person is on the chain named in the facts below, not on Stellar.',
+        ''
+      )
       expect(said).not.toMatch(/(xlm|lumens?|stellar|blend|defindex|anchors?)/i)
       expect(said).not.toContain('.xlm')
     }

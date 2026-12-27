@@ -39,3 +39,14 @@ test('composing a swap without a wallet reaches a rendered outcome, not an error
   await expect(page.getByText('Application error')).toHaveCount(0)
   expect(pageErrors).toEqual([])
 })
+
+test('tapping a starter sends it as typed', async ({ page }) => {
+  await page.goto('/solana/intents')
+  const starter = page.getByRole('button', { name: 'Swap 0.05 SOL to USDC' })
+  // The page can show before it answers taps.
+  await expect(async () => {
+    if (await starter.isVisible()) await starter.click()
+    await expect(starter).toHaveCount(0, { timeout: 1_000 })
+  }).toPass()
+  await expect(page.getByText('Swap 0.05 SOL to USDC', { exact: true })).toBeVisible()
+})

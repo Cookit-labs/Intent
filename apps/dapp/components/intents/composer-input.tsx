@@ -1,14 +1,8 @@
 'use client'
 
 import { cn } from '@intent/ui'
-import { ArrowUp, Bot, FileText, Paperclip, Plus, Sparkles, type LucideIcon } from 'lucide-react'
+import { ArrowUp, Plus, Sparkles, type LucideIcon } from 'lucide-react'
 import { useState, type KeyboardEvent } from 'react'
-
-const EXAMPLES = [
-  'Accumulate 2 ETH below $3,200',
-  'Hedge 15,000 USDC exposure',
-  'Rebalance to 60 / 40 ETH · USDC',
-]
 
 function MenuItem({
   icon: Icon,
@@ -34,13 +28,13 @@ function MenuItem({
 export function ComposerInput({
   onSubmit,
   disabled = false,
-  showExamples = false,
+  examples = [],
   onReset,
   placeholder = 'Describe the outcome you want…',
 }: {
   onSubmit: (text: string) => void
   disabled?: boolean
-  showExamples?: boolean
+  examples?: readonly string[]
   onReset?: () => void
   placeholder?: string
 }): JSX.Element {
@@ -63,9 +57,9 @@ export function ComposerInput({
 
   return (
     <div className="flex flex-col gap-3">
-      {showExamples ? (
+      {examples.length > 0 ? (
         <div className="flex flex-wrap gap-2">
-          {EXAMPLES.map((ex) => (
+          {examples.map((ex) => (
             <button
               key={ex}
               type="button"
@@ -85,24 +79,24 @@ export function ComposerInput({
           disabled && 'opacity-60'
         )}
       >
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => setMenuOpen((o) => !o)}
-            aria-label="Add to intent"
-            aria-expanded={menuOpen}
-            className={cn(
-              'bg-background text-muted-foreground hover:text-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-full shadow-sm transition-all',
-              menuOpen && 'text-foreground rotate-45'
-            )}
-          >
-            <Plus className="h-4 w-4" />
-          </button>
-          {menuOpen ? (
-            <>
-              <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
-              <div className="border-border bg-card absolute bottom-full left-0 z-20 mb-2 w-52 overflow-hidden rounded-2xl border p-1 shadow-xl">
-                {onReset ? (
+        {onReset ? (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((o) => !o)}
+              aria-label="More"
+              aria-expanded={menuOpen}
+              className={cn(
+                'bg-background text-muted-foreground hover:text-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-full shadow-sm transition-all',
+                menuOpen && 'text-foreground rotate-45'
+              )}
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+            {menuOpen ? (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
+                <div className="border-border bg-card absolute bottom-full left-0 z-20 mb-2 w-52 overflow-hidden rounded-2xl border p-1 shadow-xl">
                   <MenuItem
                     icon={Sparkles}
                     label="New intent"
@@ -111,14 +105,11 @@ export function ComposerInput({
                       onReset()
                     }}
                   />
-                ) : null}
-                <MenuItem icon={Bot} label="Add agent" onClick={() => setMenuOpen(false)} />
-                <MenuItem icon={FileText} label="Attach PDF" onClick={() => setMenuOpen(false)} />
-                <MenuItem icon={Paperclip} label="Attach file" onClick={() => setMenuOpen(false)} />
-              </div>
-            </>
-          ) : null}
-        </div>
+                </div>
+              </>
+            ) : null}
+          </div>
+        ) : null}
 
         <textarea
           value={text}
