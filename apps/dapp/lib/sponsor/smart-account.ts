@@ -12,8 +12,9 @@ import {
 import { databaseConfigured } from '../server/db'
 import { getSponsorBuilds, type SponsorBuilds } from '../server/sponsor-builds'
 import type { SponsorLedger } from '../server/sponsor-ledger'
-import type { BudgetRefusal } from './budget'
-import { commitToBudget, sponsorKey } from './sponsor'
+import { smartAccountLimits, type BudgetRefusal } from './budget'
+import { commitToBudget, returnToBudget, sponsorKey } from './sponsor'
+import { takeSponsorTurn, type SponsorTurn } from './sponsor-turn'
 
 /**
  * Fee sponsorship for smart accounts.
@@ -39,6 +40,12 @@ import { commitToBudget, sponsorKey } from './sponsor'
  *   once, so a transaction built anywhere else, or submitted twice, is not
  *   paid for;
  * - and the day's budget has room, judged the same way as the classic path.
+ *
+ * Every one of these transactions has the sponsor as its source, and a source
+ * numbers its transactions. The number given at build is stale as soon as
+ * anyone else's transaction lands, so it is replaced here, with one
+ * transaction sent at a time. The account's signature covers its own
+ * invocation and not the envelope, so nobody has to approve again.
  */
 
 const DEFAULT_MAX_FEE_STROOPS = BigInt(10_000_000)
@@ -59,10 +66,17 @@ export type SmartAccountRefusal =
   | 'foreign_auth'
   | 'fee_over_cap'
   | 'not_built_here'
+  | 'busy'
   | BudgetRefusal
 
 export type SmartAccountSponsorship =
-  | { ok: true; xdr: string; feeStroops: string }
+  | {
+      ok: true
+      xdr: string
+      feeStroops: string
+      /** Lets the next transaction go. Call it once this one has a definite outcome. */
+      release: () => Promise<void>
+    }
   | { ok: false; reason: SmartAccountRefusal }
 
 export interface SmartAccountOptions {
@@ -74,6 +88,8 @@ export interface SmartAccountOptions {
   builds?: SponsorBuilds
   /** The day's ledger; the Postgres one when absent. */
   ledger?: SponsorLedger
+  /** Waits for the sponsor to be free; through Postgres and Horizon when absent. */
+  takeTurn?: (sponsor: string, network: StellarNetworkName) => Promise<SponsorTurn | undefined>
   now?: Date
 }
 
@@ -113,6 +129,17 @@ export function buildFingerprint(
     v1: { tx: { ...wire.v1.tx, operations }, signatures: [] },
   })
   return Buffer.from(new Transaction(cleared, passphrase).hash()).toString('hex')
+}
+
+/** The same transaction under another sequence number, unsigned. */
+function withSequence(tx: Transaction, sequence: bigint, passphrase: string): Transaction {
+  const wire = tx.toEnvelope().toXdrObject()
+  if (wire.type !== 2) throw new Error('only a v1 envelope can be renumbered')
+  const envelope = xdr.TransactionEnvelope.fromXdrObject({
+    type: 2,
+    v1: { tx: { ...wire.v1.tx, seqNum: sequence }, signatures: [] },
+  })
+  return new Transaction(envelope, passphrase)
 }
 
 type AuthEntryWire = ReturnType<xdr.SorobanAuthorizationEntry['toXdrObject']>
@@ -259,9 +286,24 @@ export async function sponsorSmartAccount(
   }
   if (!built) return { ok: false, reason: 'not_built_here' }
 
-  const refusal = await commitToBudget(account, fee, env, now, options.ledger)
+  const refusal = await commitToBudget(account, fee, smartAccountLimits(env), now, options.ledger)
   if (refusal !== undefined) return { ok: false, reason: refusal }
 
-  tx.sign(sponsor)
-  return { ok: true, xdr: tx.toXDR(), feeStroops: fee.toString() }
+  const turn = await (options.takeTurn ?? takeSponsorTurn)(
+    sponsor.publicKey(),
+    options.network ?? activeNetwork()
+  ).catch(() => undefined)
+  if (turn === undefined) {
+    await returnToBudget(account, fee, now, options.ledger)
+    return { ok: false, reason: 'busy' }
+  }
+
+  const numbered = withSequence(tx, turn.sequence, passphrase)
+  numbered.sign(sponsor)
+  return {
+    ok: true,
+    xdr: numbered.toXDR(),
+    feeStroops: fee.toString(),
+    release: turn.release,
+  }
 }

@@ -5,6 +5,7 @@ import {
   Networks,
   Operation,
   StrKey,
+  Transaction,
   TransactionBuilder,
   xdr,
 } from '@stellar/stellar-sdk'
@@ -132,6 +133,7 @@ function setup(env: Record<string, string> = {}) {
     passphrase: PASSPHRASE,
     builds,
     ledger,
+    takeTurn: async () => ({ sequence: BigInt(42), release: async () => undefined }),
     now: NOW,
   }
   const built = (envelope: string = transfer()) =>
@@ -173,6 +175,36 @@ describe('sponsorSmartAccount', () => {
     expect(sponsor.verify(tx.hash(), Buffer.from(tx.signatures[0]!.signature.toXdrObject()))).toBe(
       true
     )
+  })
+
+  it('numbers the transaction when it is sent, and keeps what the account signed', async () => {
+    const { options, built } = setup()
+    await built()
+    const out = await sponsorSmartAccount(signedByAccount(), smart, options)
+    if (!out.ok) throw new Error(out.reason)
+
+    const sent = TransactionBuilder.fromXDR(out.xdr, PASSPHRASE) as Transaction
+    const signed = TransactionBuilder.fromXDR(signedByAccount(), PASSPHRASE) as Transaction
+    expect(signed.sequence).toBe('11')
+    expect(sent.sequence).toBe('42')
+    expect(sent.fee).toBe(signed.fee)
+    expect(sent.timeBounds).toEqual(signed.timeBounds)
+    const operation = (tx: Transaction) => tx.toEnvelope().toXdrObject()
+    const [a, b] = [operation(sent), operation(signed)]
+    if (a.type !== 2 || b.type !== 2) throw new Error('not v1')
+    expect(a.v1.tx.operations).toEqual(b.v1.tx.operations)
+  })
+
+  it('refuses when the sponsor stays busy, and gives the fee back', async () => {
+    const { options, built, ledgerDb } = setup()
+    await built()
+    expect(
+      await sponsorSmartAccount(signedByAccount(), smart, {
+        ...options,
+        takeTurn: async () => undefined,
+      })
+    ).toEqual({ ok: false, reason: 'busy' })
+    expect(ledgerDb.rows.get(`2026-12-23|${smart}`)?.count).toBe(0)
   })
 
   it('refuses a transaction the account service did not build', async () => {

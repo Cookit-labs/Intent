@@ -30,6 +30,10 @@ const REFUSALS: Record<SmartAccountRefusal, { status: number; message: string }>
     status: 403,
     message: 'This transaction was not built by Intent, or was already sent.',
   },
+  busy: {
+    status: 503,
+    message: 'Too many payments are going out right now. Nothing was sent. Try again in a moment.',
+  },
   daily_budget: {
     status: 429,
     message: 'Sponsored fees are used up for today. Try again tomorrow.',
@@ -94,6 +98,10 @@ export async function POST(request: Request): Promise<NextResponse> {
   }
 
   const result = await submitSignedSwap(sponsored.xdr)
+  // Without a verdict it may still land and use up its number, so the turn is left to run out.
+  if (result.ok || (result.reason !== 'unconfirmed' && result.reason !== 'network_error')) {
+    await sponsored.release()
+  }
   if (!result.ok) return NextResponse.json(result)
 
   return NextResponse.json({
