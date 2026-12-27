@@ -336,8 +336,13 @@ signer set in the deploy call.
   2. An entry in this repository's changelog and a post on Intent's channels.
   3. An in-app card: what changes, in plain words, with "Upgrade" and "Not now". Upgrades are never
      automatic and never required to keep spending, except for a security fix, which the card says.
-- The factory deploys the newest released version. Older accounts stay on their version until the
-  user upgrades.
+- **On Stellar, a factory deploys one version for good.** An address doesn't depend on the code that
+  ends up there, so whoever could change the factory's code could take the money waiting at every
+  address not yet deployed. A new version needs a new factory, which gives different addresses, so
+  the account must be final before mainnet. Older accounts stay on their version until the user
+  upgrades.
+- The first Stellar account has no upgrade call yet. Until it does, a deployed account can't change
+  its code.
 
 ## 8. Chain table
 
