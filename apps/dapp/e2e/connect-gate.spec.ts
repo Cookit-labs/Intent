@@ -324,9 +324,9 @@ test('the slides move on by themselves, and can be paused and chosen', async ({ 
 
   await panel.getByRole('button', { name: 'Pause slides' }).click()
   await panel.getByRole('button', { name: /^Show slide 4/ }).click()
-  await expect(panel.getByRole('heading', { name: 'Cash out to naira' })).toBeVisible()
+  await expect(panel.getByRole('heading', { name: 'Off-ramp to naira' })).toBeVisible()
   await page.waitForTimeout(8_000)
-  await expect(panel.getByRole('heading', { name: 'Cash out to naira' })).toBeVisible()
+  await expect(panel.getByRole('heading', { name: 'Off-ramp to naira' })).toBeVisible()
 })
 
 test('going back from the chain step returns to the connect button', async ({ page }) => {

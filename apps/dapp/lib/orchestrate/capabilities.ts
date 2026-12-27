@@ -37,12 +37,6 @@ const STELLAR_ONLY = [
   'Leveraged positions: on testnet only, open a long or short on an asset with leverage, for example "long XLM 10x with 50 USDC". Not available on mainnet.',
 ]
 
-const NATIVE_NOT_SENT: Record<string, string> = {
-  solana: "Native SOL can't be sent yet; USDC and the listed tokens can.",
-  sui: "Native SUI can't be sent yet; USDC and the listed tokens can.",
-  near: "Native NEAR can't be sent yet; USDC and the listed tokens can.",
-}
-
 export const OWN_TOKEN: Record<string, string> = {
   solana: 'SOL',
   sui: 'SUI',
@@ -128,8 +122,13 @@ export function capabilitySheet(chain: string): string {
   }
   const sendable = SENDABLE[chain as ChainWithActions]
   if (offered('send') && sendable !== undefined) {
+    const native = OWN_TOKEN[chain]
+    const nativeNotSent =
+      native === undefined || sendable.includes(native)
+        ? ''
+        : ` Native ${native} can't be sent yet; USDC and the listed tokens can.`
     lines.push(
-      `Send: send ${sendable.join(', ')} to an address on this chain. You review it and sign in your wallet. ${NATIVE_NOT_SENT[chain] ?? ''}`.trim()
+      `Send: send ${sendable.join(', ')} to an address on this chain. You review it and sign in your wallet.${nativeNotSent}`
     )
   }
   if (lines.length === 0) return bullets([NOTHING_RUNS])
@@ -163,6 +162,14 @@ export function capabilitySheet(chain: string): string {
       )
     }
   }
-  lines.push('Limit orders are not available off Stellar.', balanceLine(chain))
+  lines.push(
+    offered('limit')
+      ? 'Limit order: sell or buy at a price you name, for example "sell 1 SOL at $110" or "buy SOL with 180 USDC at $90". You review it and sign in your wallet, and "my orders" shows, cancels or collects it.'.replaceAll(
+          'SOL',
+          OWN_TOKEN[chain] ?? 'SOL'
+        )
+      : 'Limit orders are not available on this chain.',
+    balanceLine(chain)
+  )
   return bullets(lines)
 }

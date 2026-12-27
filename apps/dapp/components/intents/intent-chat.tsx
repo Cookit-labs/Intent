@@ -205,6 +205,7 @@ import { resolveAsset, toBaseUnits } from '../../lib/swap/assets'
 import { toPriceFraction } from '../../lib/swap/limit-price'
 import { LimitConfirm } from './limit-confirm'
 import { OpenOrders } from './open-orders'
+import { starterPrompts } from '../../lib/starter-prompts'
 import { ComposerInput } from './composer-input'
 import { NativeCoinTicker } from './native-coin-ticker'
 import { PriceTicker } from './price-ticker'
@@ -4040,7 +4041,11 @@ export function IntentChat({
       >
         <ComposerInput
           onSubmit={handleSubmit}
-          showExamples={message === null && thread.length === 0 && transcript.length === 0}
+          examples={
+            message === null && thread.length === 0 && transcript.length === 0
+              ? starterPrompts(slug)
+              : []
+          }
           {...(clarifying !== null
             ? { placeholder: 'Type your answer…' }
             : message !== null

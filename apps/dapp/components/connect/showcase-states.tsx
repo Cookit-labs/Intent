@@ -451,8 +451,8 @@ export const SLIDES: Slide[] = [
   },
   {
     key: 'naira',
-    title: 'Cash out to naira',
-    body: 'Turn USDC into naira in your bank account. Available on Stellar today.',
+    title: 'Off-ramp to naira',
+    body: 'Turn USDC into naira in your bank account.',
     ms: NAIRA_MS,
     shape: { ...RECEIPT, radius: 30 },
     Content: ReceiptContent,
