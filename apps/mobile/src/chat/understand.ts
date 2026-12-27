@@ -23,6 +23,7 @@ const NOT_YET = `I can't do that from the phone yet. ${HELP}`
 const SEND =
   /^\s*(?:please\s+)?(?:send|pay|transfer)\s+(\d[\d,]*(?:\.\d+)?)\s*([a-z]{2,12})\s+to\s+(\S+?)[.,;!]?\s*$/i
 const OFFRAMP = /\b(?:off-?ramp|cash\s*out|to\s+my\s+bank)\b/i
+const NAIRA = /₦|\b(?:naira|ngn)\b/i
 /** An order, not a question about how off-ramps work. */
 const ORDER = /^\s*(?:please\s+)?(?:off-?ramp|cash\s*out|withdraw|send|move)\b/i
 const TRADE = /\b(?:swap|buy|sell|convert|trade|exchange)\b/i
@@ -108,8 +109,10 @@ export async function understand(
 function act(read: Record<string, unknown>, turns: Turn[], account: string | undefined): Answer {
   const { action, tokenIn, tokenOut, amountUsd: amount, amountIsUsd, amountOf, style } = read
   if (action === 'offramp') {
+    // The form is in USDC, so a number of naira or of another token would be the wrong amount.
+    const inUsdc = tokenIn === 'USDC' && !NAIRA.test(turns.map((t) => t.content).join(' '))
     const usdc =
-      read['amountStated'] === true && typeof amount === 'number'
+      inUsdc && read['amountStated'] === true && typeof amount === 'number'
         ? parseAmount(String(amount))
         : undefined
     return { kind: 'offramp', ...(usdc === undefined ? {} : { amount: usdc }) }

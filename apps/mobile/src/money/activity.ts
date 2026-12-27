@@ -32,7 +32,8 @@ function fromOrder(order: Order): ActivityItem {
 
 function fromRace(race: Race): ActivityItem {
   return {
-    id: race.raceId,
+    // One plan can be signed more than once.
+    id: `${race.raceId} ${race.executedHash}`,
     kind: 'swap',
     title: `${race.tokenIn} to ${race.tokenOut}`,
     detail: race.winner === null ? 'Swap' : 'Swap, found by an agent',
@@ -41,7 +42,7 @@ function fromRace(race: Race): ActivityItem {
   }
 }
 
-/** Off-ramps, and the swaps that came out of the chat. A race nobody signed isn't activity. */
+/** Off-ramps, and the swaps that came out of the chat and went through. */
 export async function loadActivity(
   api: Pick<MoneyApi, 'orders' | 'races'>,
   account: string | undefined
@@ -52,6 +53,6 @@ export async function loadActivity(
   ])
   return [
     ...orders.map(fromOrder),
-    ...races.filter((race) => race.executedHash !== null).map(fromRace),
+    ...races.filter((race) => race.executedHash !== null && race.executedOk).map(fromRace),
   ].sort((a, b) => b.at.localeCompare(a.at))
 }

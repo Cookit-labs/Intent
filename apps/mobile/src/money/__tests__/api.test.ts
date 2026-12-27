@@ -113,6 +113,15 @@ describe('money api', () => {
     await expect(api.banks()).rejects.toMatchObject({ kind: 'backend-down' })
   })
 
+  it.each([
+    ['unconfirmed', 'unsure'],
+    ['network_error', 'unsure'],
+    ['rejected', 'refused'],
+  ])('reads a submit that ended %s as %s', async (reason, kind) => {
+    const { api } = setup(() => Response.json({ ok: false, reason }))
+    await expect(api.submit('e', SIGNED)).rejects.toMatchObject({ kind })
+  })
+
   it('reads a failed submit that came back as a 200, and credits the race', async () => {
     const { api, calls } = setup(() => Response.json({ ok: false, message: 'The price moved.' }))
     await expect(api.submit('e', SIGNED, 'race-1')).rejects.toMatchObject({

@@ -35,7 +35,7 @@ describe('spend', () => {
     expect(submit.mock.calls[0]?.[0]).toBe('e')
   })
 
-  it.each(['offline', 'backend-down'] as const)(
+  it.each(['offline', 'backend-down', 'unsure'] as const)(
     'sends the same signed payment again after %s, never a second one',
     async (kind) => {
       const { build, sign, submit, pay } = setup()

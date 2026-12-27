@@ -22,6 +22,9 @@
       }
     },
     "production": {
+      "env": {
+        "EXPO_PUBLIC_STELLAR_NETWORK": "mainnet"
+      },
       "autoIncrement": true
     }
   },
