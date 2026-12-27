@@ -99,6 +99,9 @@ function transferAuth(credentials: xdr.SorobanCredentials): xdr.SorobanAuthoriza
   })
 }
 
+/** Fixed once: two builds a second apart would otherwise be different transactions. */
+const EXPIRES_AT = Math.floor(Date.now() / 1000) + 60
+
 /** A USDC transfer from the smart account, built on the sponsor's account. */
 function transfer(
   auth: xdr.SorobanAuthorizationEntry[] = [transferAuth(addressCredentials(smart))],
@@ -111,7 +114,7 @@ function transfer(
     .addOperation(
       Operation.invokeContractFunction({ contract: usdc, function: 'transfer', args: [], auth })
     )
-    .setTimeout(60)
+    .setTimebounds(0, EXPIRES_AT)
     .build()
     .toXDR()
 }
