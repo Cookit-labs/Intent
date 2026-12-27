@@ -29,6 +29,9 @@
   },
   "packageManager": "pnpm@9.15.0",
   "pnpm": {
+    "overrides": {
+      "cross-spawn@>=7.0.0 <7.1.0": "^7.1.2"
+    },
     "auditConfig": {
       "ignoreGhsas": [
         "GHSA-2xp9-vwfh-vxw4",
