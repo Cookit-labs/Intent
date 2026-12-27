@@ -218,15 +218,19 @@ export function ManageSheet({
   secondary?: { label: string; disabled: boolean; onAmount: (amount: string) => void } | undefined
   extra?: ReactNode
 }): JSX.Element {
-  const [mode, setMode] = useState<'out' | 'into'>(out !== undefined ? 'out' : 'into')
+  const [chosen, setChosen] = useState<'out' | 'into'>('out')
+  const mode = out === undefined ? 'into' : into === undefined ? 'out' : chosen
   const [draft, setDraft] = useState('')
   const [whole, setWhole] = useState(false)
+  const reviewing = review !== undefined
+  // Not on `out` or `into`: they are new objects on every render of the page behind this, which
+  // would clear an amount while it is being typed.
   useEffect(() => {
     if (!open) return
     setDraft('')
     setWhole(false)
-    setMode(out !== undefined ? 'out' : 'into')
-  }, [open, out])
+    setChosen('out')
+  }, [open, reviewing])
 
   const move = mode === 'out' ? out : into
   const places = maxPlaces ?? Math.max(6, (held.split('.')[1] ?? '').length)
@@ -313,7 +317,7 @@ export function ManageSheet({
                     role="tab"
                     aria-selected={mode === value}
                     onClick={() => {
-                      setMode(value)
+                      setChosen(value)
                       setWhole(false)
                     }}
                     className={cn(

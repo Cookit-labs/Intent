@@ -290,6 +290,44 @@ test.describe('an open position on History', () => {
     await expect(amount).toBeVisible()
   })
 
+  test('keeps the amount chosen when the page behind the panel reads again', async ({ page }) => {
+    await stubPosition(page)
+    let answerOrders = (): void => undefined
+    const held = new Promise<void>((resolve) => {
+      answerOrders = resolve
+    })
+    await page.route('**/api/chain/solana/orders*', async (route) => {
+      await held
+      await route.fulfill({
+        json: {
+          orders: [
+            {
+              id: 'o1',
+              venueId: 'jupiter-limit',
+              tokenIn: 'SOL',
+              tokenOut: 'USDC',
+              amountIn: '1',
+              remainingIn: '1',
+              receivedOut: '0',
+              limitPrice: '200',
+              status: 'open',
+            },
+          ],
+        },
+      })
+    })
+    await connect(page)
+    await openHistory(page)
+    await page.getByRole('button', { name: ROW }).click()
+    const panel = page.getByRole('dialog', { name: 'Kamino Lend position' })
+
+    await panel.getByRole('button', { name: 'Max' }).click()
+    await expect(panel.getByRole('button', { name: 'Withdraw all' })).toBeEnabled()
+    answerOrders()
+    await expect(page.getByText(/Sell 1 SOL at \$200/)).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Withdraw all' })).toBeEnabled()
+  })
+
   test('tops up with an amount typed, with no limit from the position', async ({ page }) => {
     const { prepared } = await stubPosition(page)
     await connect(page)

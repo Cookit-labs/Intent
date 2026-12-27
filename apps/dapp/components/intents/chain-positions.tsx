@@ -186,6 +186,7 @@ export function ChainPositions({
 
       {open !== undefined && moves !== undefined ? (
         <ManageSheet
+          key={open.key}
           open
           onClose={close}
           venueId={open.venueId}
