@@ -53,6 +53,7 @@ function repo(): MetricsRepo {
     series: record('series', [
       { day: '2026-10-09', transactions: 4, failed: 1, volumeUsd: 10, wallets: 3 },
     ]),
+    sponsorDays: record('sponsorDays', [{ day: '2026-10-09', feesXlm: 0.5, transactions: 3 }]),
     naira: record('naira', {
       orders: 0,
       paid: { count: 0, ngn: 0 },
@@ -195,6 +196,7 @@ describe('GET /api/admin/metrics', () => {
       network: 'testnet',
       range: '7d',
       overview: { transactions: 4 },
+      sponsorDays: [{ day: '2026-10-09', feesXlm: 0.5, transactions: 3 }],
     })
     expect(
       state.calls.every(

@@ -51,6 +51,11 @@ export const SPONSOR_LEDGER_DDL: readonly string[] = [
 /** The account the day as a whole is counted under. */
 const EVERYONE = '*'
 
+/** The row a network's day total is kept under, as `getSponsorLedger` scopes it. */
+export function dayTotalKey(network: StellarNetworkName): string {
+  return network === defaultNetwork() ? EVERYONE : `${network}:${EVERYONE}`
+}
+
 /** The account row and the day's total row, in either order, as one usage. */
 function toUsage(rows: Record<string, unknown>[], everyone: string): DayUsage {
   const usage: DayUsage = {
