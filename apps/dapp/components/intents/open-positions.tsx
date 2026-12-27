@@ -345,6 +345,7 @@ export function OpenPositions({
 
       {sheetHeld !== undefined ? (
         <ManageSheet
+          key={sheetHeld.assetId}
           open
           onClose={closeSheet}
           venueId="blend"
