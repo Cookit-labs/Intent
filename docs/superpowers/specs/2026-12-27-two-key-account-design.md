@@ -1,7 +1,8 @@
 # Two-key account for Intent mobile
 
-Status: approved on 2026-12-27, with Turnkey for email recovery. Nothing here is built yet. It changes sections 2, 5 and 13 of
-[the smart account spec](../../smart-accounts.md).
+Status: approved on 2026-12-27, with Turnkey for email recovery. The contracts are built on
+`feat/two-key-account` in intent-stellar-contracts and tried on Stellar's test network. The app and server
+are not. It changes sections 2, 5 and 13 of [the smart account spec](../../smart-accounts.md).
 
 ## Why
 
@@ -48,12 +49,15 @@ Changing limits, recovery keys or agent sessions needs both keys too. Agent sess
 | ------------------------------------ | ------------------------------------------------ |
 | Lost the phone, or deleted the app   | Cloud key + a recovery key, then a new phone key |
 | Lost the cloud account               | Phone key + a recovery key, then a new cloud key |
-| New phone, old one still works       | Both keys on the old phone approve it. No wait   |
+| New phone, old one still works       | Both keys approve the new phone key. No wait     |
 | Lost the phone and the cloud account | Nothing. The app says so before money is added   |
 
 A recovery waits 48 hours, as now, and every contact we have is told. The two current keys together can
 cancel it. The wait stays because many people's email and passkeys sit in the same Google or Apple
 account, so one break-in could reach both. The app suggests a different email.
+
+Only the phone key can be swapped without a wait. The cloud key always takes a recovery, so a thief who
+can unlock the phone can't lock the owner out at once.
 
 ## Approaches
 
@@ -68,7 +72,8 @@ account, so one break-in could reach both. The app suggests a different email.
   for every signer on a rule. New call to turn on two keys. Recovery names which key it replaces and
   needs the other key plus a recovery key. Recovery keys can be more than passkeys.
 - **New verifier contract** for the phone key, a plain P-256 signature.
-- **Factory:** same code and address scheme. A new one is deployed with the new account code.
+- **Factory:** same address scheme. It also gives each account the phone key verifier, so a new one is
+  deployed with the new account code.
 - **Account server (#204) and sign-in (#206):** store the phone key, and accept two signatures.
 - **App:** make and use the phone key (needs a real build, not Expo Go), new recovery choices, recovery
   screens. A second phone can look but not pay until it is approved.
