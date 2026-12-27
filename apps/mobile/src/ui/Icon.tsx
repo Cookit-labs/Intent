@@ -12,8 +12,32 @@ export const ICONS = {
   key: 'M8 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h9M17 12v4M21 12v3',
   face: 'M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1M15 9v1M9 15c1.8 1.3 4.2 1.3 6 0',
   lock: 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',
+  home: 'M4 11 12 4l8 7M6 10v10h12V10M10 20v-6h4v6',
+  pay: 'M3 7h18v11H3zM3 11h18M7 15h3',
+  chat: 'M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-5 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z',
+  activity: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+  swap: 'M4 9h15l-4-4M20 15H5l4 4',
+  back: 'M19 12H5M11 6l-6 6 6 6',
   cloud: 'M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 11a3.5 3.5 0 0 1-.5 7z',
 } as const
+
+export function Icon({ d, size = 22, color }: { d: string; size?: number; color?: string }) {
+  const theme = useTheme()
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color ?? theme.icon}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <Path d={d} />
+    </Svg>
+  )
+}
 
 export function IconCircle({ d, size = 58 }: { d: string; size?: number }) {
   const theme = useTheme()
@@ -30,18 +54,7 @@ export function IconCircle({ d, size = 58 }: { d: string; size?: number }) {
         },
       ]}
     >
-      <Svg
-        width={22}
-        height={22}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke={theme.icon}
-        strokeWidth={1.8}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <Path d={d} />
-      </Svg>
+      <Icon d={d} />
     </View>
   )
 }

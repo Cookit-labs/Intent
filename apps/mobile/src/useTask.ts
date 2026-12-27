@@ -24,5 +24,8 @@ export function useTask() {
       })
   }, [])
 
-  return { busy, problem, run }
+  /** For when what was wrong has been edited. */
+  const clear = useCallback(() => setProblem(undefined), [])
+
+  return { busy, problem, run, clear }
 }

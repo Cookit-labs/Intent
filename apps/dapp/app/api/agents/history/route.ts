@@ -14,12 +14,13 @@ export const dynamic = 'force-dynamic'
 const DEFAULT_PAGE_SIZE = 20
 const MAX_PAGE_SIZE = 100
 
-const STELLAR_SHAPE = /^G[A-Z2-7]{55}$/
+/** A wallet's address starts with G, a smart account's with C. */
+const STELLAR_SHAPE = /^[GC][A-Z2-7]{55}$/
 
 /** A Stellar address is checked by its checksum; the other chains' by the shape the app accepts. */
 function validAccount(account: string): boolean {
   return STELLAR_SHAPE.test(account)
-    ? StrKey.isValidEd25519PublicKey(account)
+    ? StrKey.isValidEd25519PublicKey(account) || StrKey.isValidContract(account)
     : isWalletAddress(account)
 }
 

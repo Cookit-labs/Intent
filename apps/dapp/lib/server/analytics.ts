@@ -395,6 +395,8 @@ export interface HistoryEntry {
   reasoning: string | null
   /** The hash of the transaction this account actually submitted for this race, if any. */
   executedHash: string | null
+  /** Whether that transaction is known to have gone through. */
+  executedOk: boolean
 }
 
 export interface HistoryPage {
@@ -574,7 +576,8 @@ export function createAnalyticsRepo(query: QueryFn): AnalyticsRepo {
       const offset = Math.max(0, (Math.max(1, page) - 1) * limit)
       const { rows } = await query(
         `SELECT r.id AS race_id, r.chain, r.started_at, r.token_in, r.token_out, r.size_usd,
-                r.winner, p.model AS winning_model, p.reasoning, e.hash AS executed_hash
+                r.winner, p.model AS winning_model, p.reasoning, e.hash AS executed_hash,
+                e.ok AS executed_ok
            FROM usage_executions e
            JOIN agent_races r ON r.id = e.race_id
            LEFT JOIN agent_proposals p ON p.race_id = r.id AND p.won
@@ -596,6 +599,7 @@ export function createAnalyticsRepo(query: QueryFn): AnalyticsRepo {
         winningModel: (row['winning_model'] as string | null) ?? null,
         reasoning: (row['reasoning'] as string | null) ?? null,
         executedHash: (row['executed_hash'] as string | null) ?? null,
+        executedOk: row['executed_ok'] === true,
       }))
       return { entries, hasMore: rows.length > limit }
     },

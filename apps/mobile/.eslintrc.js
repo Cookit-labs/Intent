@@ -7,6 +7,8 @@ module.exports = {
   },
   settings: {
     'import/ignore': ['react-native'],
+    // The import plugin can't read a package's `exports`, which is the only place this path exists.
+    'import/core-modules': ['expo-router/js-tabs'],
   },
   ignorePatterns: ['.expo/', 'dist/', '.eslintrc.js'],
 }

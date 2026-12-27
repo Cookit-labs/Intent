@@ -3,6 +3,8 @@
   "version": "0.0.0",
   "main": "expo-router/entry",
   "dependencies": {
+    "@dicebear/core": "9.2.2",
+    "@dicebear/pixel-art": "9.2.2",
     "@expo-google-fonts/inter": "^0.4.3",
     "@intent/types": "workspace:*",
     "expo": "~58.1.2",

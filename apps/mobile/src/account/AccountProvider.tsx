@@ -1,17 +1,15 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
-import { createApi } from './api'
+import { api, onSignedOut } from '../backend'
+
 import { toProblem } from './errors'
 import { createFlow, type Flow } from './flow'
 import { passkeyDevice } from './passkey'
 import { sessionStore } from './store'
 import type { Session } from './types'
 
-const BASE_URL =
-  (process.env.EXPO_PUBLIC_API_URL as string | undefined) ?? 'https://app.runintent.xyz/api'
-
 const flow = createFlow({
-  api: createApi({ baseUrl: BASE_URL, store: sessionStore }),
+  api,
   passkey: passkeyDevice,
   store: sessionStore,
 })
@@ -34,6 +32,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       setReady(true)
     })
   }, [])
+
+  useEffect(() => onSignedOut(() => setSession(undefined)), [])
 
   // Kept apart from the session so the actions never change, and an effect can depend on one.
   const actions = useMemo<Flow>(() => {

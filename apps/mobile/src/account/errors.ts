@@ -1,4 +1,4 @@
-/** Everything that can go wrong in onboarding, by what the person can do about it. */
+/** Everything that can go wrong, by what the person can do about it. */
 export type ProblemKind =
   | 'cancelled'
   | 'offline'
@@ -11,6 +11,8 @@ export type ProblemKind =
   | 'unsupported'
   | 'rejected'
   | 'signed-out'
+  | 'refused'
+  | 'unsure'
   | 'unknown'
 
 /** One plain sentence or two each, shown as they are next to a "Try again" button. */
@@ -29,14 +31,18 @@ export const PROBLEM_TEXT: Record<ProblemKind, string> = {
   unsupported: 'This phone is too old for passkeys. Intent needs iOS 16 or Android 9, or newer.',
   rejected: "We couldn't confirm your passkey. Please try again.",
   'signed-out': 'You were signed out. Please sign in again.',
+  // Replaced by the backend's own reason, when it gives one.
+  refused: "Intent couldn't do that. Nothing was sent.",
+  unsure:
+    "We lost the connection before hearing back, so this may have gone through. Try again to check. It won't be sent twice.",
   unknown: 'Something went wrong. Please try again.',
 }
 
 export class Problem extends Error {
   readonly kind: ProblemKind
 
-  constructor(kind: ProblemKind, options?: { cause?: unknown }) {
-    super(PROBLEM_TEXT[kind], options)
+  constructor(kind: ProblemKind, options?: { cause?: unknown; message?: string }) {
+    super(options?.message ?? PROBLEM_TEXT[kind], options)
     this.name = 'Problem'
     this.kind = kind
   }

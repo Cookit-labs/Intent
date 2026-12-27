@@ -9,8 +9,9 @@ import type {
 } from './types'
 
 /*
- * The only file that knows the backend's routes. They come from Cookit-labs/Intent#204 (accounts)
- * and #206 (sign-in), which are not merged yet, so names and shapes they leave open are chosen here:
+ * The account and sign-in routes. Everything to do with money is in `src/money/api.ts`. These come
+ * from Cookit-labs/Intent#204 (accounts) and #206 (sign-in), which are not merged yet, so names and
+ * shapes they leave open are chosen here:
  *
  *   POST /auth/passkey/challenge  {}                         -> { challenge }
  *   POST /auth/passkey/verify     { credential }             -> { accessToken, refreshToken }
@@ -24,7 +25,21 @@ import type {
 
 const TIMEOUT_MS = 15_000
 
+export interface CallInit {
+  method?: 'GET' | 'POST'
+  body?: unknown
+  headers?: Record<string, string>
+  /** How long to wait for an answer to start. */
+  timeoutMs?: number
+  /** Stops the request, and a body still being read, from outside. */
+  signal?: AbortSignal
+}
+
+/** A request as the signed-in person. It never goes out without their token. */
+export type Call = (path: string, init?: CallInit) => Promise<Response>
+
 export interface Api {
+  call: Call
   challenge(): Promise<string>
   register(credential: Registration): Promise<void>
   verify(credential: Assertion): Promise<Tokens>
@@ -42,6 +57,10 @@ export interface ApiOptions {
   store: SessionStore
   fetch?: typeof fetch
   timeoutMs?: number
+  /** The Stellar network to use, on a backend that serves more than one. */
+  network?: string
+  /** Called when the backend ends the session, whichever request found out. */
+  onSignedOut?: () => void
 }
 
 export function createApi({
@@ -49,17 +68,19 @@ export function createApi({
   store,
   fetch: send = fetch,
   timeoutMs = TIMEOUT_MS,
+  network,
+  onSignedOut,
 }: ApiOptions): Api {
-  async function request(
-    path: string,
-    init: { method?: 'GET' | 'POST'; body?: unknown; token?: string }
-  ): Promise<Response> {
+  async function request(path: string, init: CallInit & { token?: string }): Promise<Response> {
     const abort = new AbortController()
+    const stop = () => abort.abort()
+    if (init.signal?.aborted === true) stop()
+    init.signal?.addEventListener('abort', stop)
     let timedOut = false
     const timer = setTimeout(() => {
       timedOut = true
       abort.abort()
-    }, timeoutMs)
+    }, init.timeoutMs ?? timeoutMs)
 
     let response: Response
     try {
@@ -67,6 +88,8 @@ export function createApi({
         method: init.method ?? 'POST',
         headers: {
           accept: 'application/json',
+          ...init.headers,
+          ...(network === undefined ? {} : { 'x-intent-network': network }),
           ...(init.method === 'GET' ? {} : { 'content-type': 'application/json' }),
           ...(init.token === undefined ? {} : { authorization: `Bearer ${init.token}` }),
         },
@@ -102,6 +125,7 @@ export function createApi({
     })
     if (response.status === 401 || response.status === 403) {
       await store.clear()
+      onSignedOut?.()
       throw new Problem('signed-out')
     }
     const tokens = await read<Tokens>(response, ['accessToken', 'refreshToken'])
@@ -118,10 +142,7 @@ export function createApi({
     return next
   }
 
-  async function authed(
-    path: string,
-    init: { method?: 'GET' | 'POST'; body?: unknown }
-  ): Promise<Response> {
+  async function authed(path: string, init: CallInit = {}): Promise<Response> {
     if (refreshing !== undefined) await refreshing
     const session = await store.load()
     if (session === undefined) throw new Problem('signed-out')
@@ -141,12 +162,15 @@ export function createApi({
     const second = await request(path, { ...init, token: fresh.accessToken })
     if (second.status === 401) {
       await store.clear()
+      onSignedOut?.()
       throw new Problem('signed-out')
     }
     return second
   }
 
   return {
+    call: authed,
+
     async challenge() {
       const response = await request('/auth/passkey/challenge', {})
       return (await read<{ challenge: string }>(response, ['challenge'])).challenge
