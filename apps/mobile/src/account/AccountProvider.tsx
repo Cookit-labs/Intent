@@ -1,16 +1,17 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
-import { api, onSignedOut } from '../backend'
+import { api, device, onSignedOut } from '../backend'
+import { beginsAgain } from '../preview'
+import { setFlag } from '../useFlag'
 
 import { toProblem } from './errors'
 import { createFlow, type Flow } from './flow'
-import { passkeyDevice } from './passkey'
 import { sessionStore } from './store'
 import type { Session } from './types'
 
 const flow = createFlow({
   api,
-  passkey: passkeyDevice,
+  passkey: device,
   store: sessionStore,
 })
 
@@ -27,8 +28,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
-    void sessionStore.load().then((saved) => {
-      setSession(saved)
+    void Promise.all([sessionStore.load(), beginsAgain()]).then(([saved, again]) => {
+      if (again) setFlag('introduced', false)
+      else setSession(saved)
       setReady(true)
     })
   }, [])

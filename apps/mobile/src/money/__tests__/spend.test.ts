@@ -35,6 +35,22 @@ describe('spend', () => {
     expect(submit.mock.calls[0]?.[0]).toBe('e')
   })
 
+  it('says it is sending only once the passkey is done', async () => {
+    const { sign, submit, pay } = setup()
+    const sending = vi.fn(() => {
+      expect(sign).toHaveBeenCalledOnce()
+      expect(submit).not.toHaveBeenCalled()
+    })
+    await pay(sending)
+    expect(sending).toHaveBeenCalledOnce()
+
+    sending.mockClear()
+    const refused = setup()
+    refused.sign.mockRejectedValueOnce(new Problem('cancelled'))
+    await expect(refused.pay(sending)).rejects.toMatchObject({ kind: 'cancelled' })
+    expect(sending).not.toHaveBeenCalled()
+  })
+
   it.each(['offline', 'backend-down', 'unsure'] as const)(
     'sends the same signed payment again after %s, never a second one',
     async (kind) => {

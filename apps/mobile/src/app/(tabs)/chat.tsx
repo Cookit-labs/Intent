@@ -1,5 +1,5 @@
-import { router } from 'expo-router'
-import { useEffect, useRef, useState } from 'react'
+import { router, useFocusEffect } from 'expo-router'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   KeyboardAvoidingView,
   Pressable,
@@ -16,6 +16,7 @@ import { toProblem } from '../../account/errors'
 import { money } from '../../backend'
 import { Bubble, Pill, Said } from '../../chat/Bubble'
 import { Race } from '../../chat/Race'
+import { MAX_MESSAGE } from '../../chat/heard'
 import {
   EMPTY_RACE,
   endRace,
@@ -25,6 +26,7 @@ import {
   type RaceState,
 } from '../../chat/race-state'
 import { understand, type Answer, type Turn } from '../../chat/understand'
+import { useVoice } from '../../chat/useVoice'
 import { coins, dollars } from '../../money/amount'
 import type { Quote } from '../../money/api'
 import { shortAddress } from '../../money/recipient'
@@ -61,6 +63,10 @@ export default function Chat() {
   const history = useRef<Turn[]>([])
   const running = useRef(false)
   const abort = useRef(new AbortController())
+  const voice = useVoice(setDraft)
+  const stopVoice = voice.cancel
+  // Leaving the tab doesn't unmount it, and the mic must never stay on out of sight.
+  useFocusEffect(useCallback(() => stopVoice, [stopVoice]))
 
   useEffect(() => {
     const controller = new AbortController()
@@ -76,6 +82,7 @@ export default function Chat() {
     const said = text.trim()
     if (said === '' || running.current) return
     running.current = true
+    voice.cancel()
     setBusy(true)
     setDraft('')
     add({ kind: 'me', text: said })
@@ -200,21 +207,54 @@ export default function Chat() {
         ))}
         {busy && items[items.length - 1]?.kind !== 'race' ? <Pill>Reading…</Pill> : null}
       </ScrollView>
+      {voice.problem === undefined ? null : (
+        <Text accessibilityLiveRegion="polite" color={theme.muted} style={styles.problem}>
+          {voice.problem}
+        </Text>
+      )}
       <View style={[styles.composer, { borderColor: theme.border }]}>
-        <TextInput
-          accessibilityLabel="Message"
-          value={draft}
-          onChangeText={setDraft}
-          placeholder="Ask Intent anything"
-          placeholderTextColor={theme.muted}
-          selectionColor={theme.accent}
-          maxLength={500}
-          multiline
-          style={[
-            styles.input,
-            { color: theme.text, backgroundColor: theme.surface, borderColor: theme.border },
-          ]}
-        />
+        <View style={styles.field}>
+          <TextInput
+            accessibilityLabel="Message"
+            value={draft}
+            onChangeText={(text) => {
+              if (text !== draft) voice.cancel()
+              setDraft(text)
+            }}
+            placeholder={voice.listening ? 'Listening…' : 'Ask Intent anything'}
+            placeholderTextColor={theme.muted}
+            selectionColor={theme.accent}
+            maxLength={MAX_MESSAGE}
+            multiline
+            style={[
+              styles.input,
+              voice.available && styles.besideMic,
+              {
+                color: theme.text,
+                backgroundColor: theme.surface,
+                borderColor: voice.listening ? theme.accent : theme.border,
+              },
+            ]}
+          />
+          {voice.available ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={voice.listening ? 'Stop listening' : 'Speak your message'}
+              accessibilityState={{ disabled: busy }}
+              disabled={busy}
+              onPress={() => voice.toggle(draft)}
+              style={styles.mic}
+            >
+              <View style={[styles.micFace, voice.listening && { backgroundColor: theme.accent }]}>
+                <Icon
+                  d={ICONS.mic}
+                  size={18}
+                  color={voice.listening ? theme.onAccent : theme.muted}
+                />
+              </View>
+            </Pressable>
+          ) : null}
+        </View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Send message"
@@ -226,7 +266,7 @@ export default function Chat() {
             { backgroundColor: theme.accent, opacity: busy || draft.trim() === '' ? 0.5 : 1 },
           ]}
         >
-          <Icon d={ICONS.send} color={theme.onAccent} />
+          <Icon d={ICONS.next} color={theme.onAccent} />
         </Pressable>
       </View>
     </KeyboardAvoidingView>
@@ -324,8 +364,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
+  field: { flex: 1 },
+  besideMic: { paddingRight: 48 },
+  mic: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  micFace: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  problem: { paddingHorizontal: 20, paddingBottom: 10, fontSize: 14, lineHeight: 20 },
   input: {
-    flex: 1,
     minHeight: 48,
     maxHeight: 120,
     borderWidth: 1,

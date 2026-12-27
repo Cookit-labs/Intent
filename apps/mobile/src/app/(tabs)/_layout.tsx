@@ -1,16 +1,17 @@
 import { Tabs } from 'expo-router/js-tabs'
 
 import { useTheme } from '../../theme'
+import { BACKDROP } from '../../ui/Backdrop'
 import { Icon, ICONS } from '../../ui/Icon'
 
 /** Where the tabs open. Without it the router picks one by file, not by the order below. */
 export const unstable_settings = { anchor: 'home' }
 
 const TABS = [
-  { name: 'home', title: 'Home', d: ICONS.home },
-  { name: 'pay', title: 'Pay', d: ICONS.pay },
-  { name: 'chat', title: 'Chat', d: ICONS.chat },
-  { name: 'activity', title: 'Activity', d: ICONS.activity },
+  { name: 'home', title: 'Home', d: ICONS.home, on: ICONS.homeOn },
+  { name: 'pay', title: 'Pay', d: ICONS.pay, on: ICONS.payOn },
+  { name: 'chat', title: 'Chat', d: ICONS.chat, on: ICONS.chatOn },
+  { name: 'activity', title: 'Activity', d: ICONS.activity, on: ICONS.activityOn },
 ]
 
 export default function TabLayout() {
@@ -19,21 +20,23 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        sceneStyle: { backgroundColor: theme.background },
         tabBarStyle: { backgroundColor: theme.background, borderTopColor: theme.border },
-        tabBarActiveTintColor: theme.icon,
+        tabBarActiveTintColor: theme.text,
         tabBarInactiveTintColor: theme.muted,
         tabBarLabelStyle: { fontFamily: 'Inter_500Medium', fontSize: 11 },
         tabBarHideOnKeyboard: true,
       }}
     >
-      {TABS.map(({ name, title, d }) => (
+      {TABS.map(({ name, title, d, on }) => (
         <Tabs.Screen
           key={name}
           name={name}
           options={{
             title,
-            tabBarIcon: ({ color }) => <Icon d={d} size={24} color={String(color)} />,
+            sceneStyle: { backgroundColor: name === 'home' ? BACKDROP : theme.background },
+            tabBarIcon: ({ color, focused }) => (
+              <Icon d={focused ? on : d} size={25} color={String(color)} />
+            ),
           }}
         />
       ))}

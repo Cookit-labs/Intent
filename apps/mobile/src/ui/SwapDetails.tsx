@@ -14,6 +14,8 @@ const SOURCES: Record<string, string> = {
   phoenix: 'Phoenix',
 }
 
+export const sourceName = (source: string): string => SOURCES[source] ?? source
+
 export function SwapDetails({ quote }: { quote: Quote }) {
   const least = atLeast(quote.destAmount, SLIPPAGE_BPS)
   return (
@@ -22,7 +24,7 @@ export function SwapDetails({ quote }: { quote: Quote }) {
         { label: 'You swap', value: coins(fromUnits(quote.sendAmount), quote.from.code) },
         { label: 'You get about', value: coins(fromUnits(quote.destAmount), quote.to.code) },
         { label: 'Never less than', value: coins(fromUnits(least), quote.to.code) },
-        { label: 'Swapped on', value: SOURCES[quote.source] ?? quote.source },
+        { label: 'Swapped on', value: sourceName(quote.source) },
       ]}
     />
   )

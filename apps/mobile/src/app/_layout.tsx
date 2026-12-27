@@ -13,9 +13,13 @@ import { View } from 'react-native'
 
 import { Intro } from '../Intro'
 import { AccountProvider, useAccount } from '../account/AccountProvider'
+import { startAppearance } from '../appearance'
+import { FaceUnlock } from '../preview/FaceUnlock'
 import { useTheme } from '../theme'
+import { BACKDROP } from '../ui/Backdrop'
 
 void preventAutoHideAsync()
+startAppearance()
 
 export default function Layout() {
   const theme = useTheme()
@@ -36,15 +40,19 @@ export default function Layout() {
 
   if (!ready) return null
   return (
-    <View style={{ flex: 1, backgroundColor: theme.background }}>
+    <View style={{ flex: 1, backgroundColor: BACKDROP }}>
       <AccountProvider>
         <Screens />
+        <FaceUnlock />
       </AccountProvider>
       {introDone ? null : <Intro theme={theme} onDone={finish} />}
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
     </View>
   )
 }
+
+/** Dark behind the sign-in and Home, so going from one to the other doesn't flash white. */
+const DARK = { contentStyle: { backgroundColor: BACKDROP } }
 
 function Screens() {
   const theme = useTheme()
@@ -54,14 +62,15 @@ function Screens() {
       screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }}
     >
       <Stack.Protected guard={!signedIn}>
-        <Stack.Screen name="index" />
+        <Stack.Screen name="index" options={DARK} />
         <Stack.Screen name="demo" />
-        <Stack.Screen name="create" />
+        <Stack.Screen name="create" options={DARK} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn}>
-        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="(tabs)" options={DARK} />
         <Stack.Screen name="recovery" />
         <Stack.Screen name="receive" />
+        <Stack.Screen name="account" />
         <Stack.Screen name="send" />
         <Stack.Screen name="swap" />
         <Stack.Screen name="off-ramp" />

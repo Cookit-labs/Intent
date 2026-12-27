@@ -180,7 +180,7 @@ export function Story({ onDone }: { onDone: (how: 'finished' | 'skipped') => voi
               Try it
             </Text>
           ) : (
-            <Icon d={ICONS.send} color="#17181d" />
+            <Icon d={ICONS.next} color="#17181d" />
           )}
         </Pressable>
       </View>

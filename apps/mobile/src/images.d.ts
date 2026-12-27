@@ -4,3 +4,8 @@ declare module '*.webp' {
   const source: ImageSourcePropType
   export default source
 }
+
+declare module '*.m4a' {
+  const source: number
+  export default source
+}

@@ -109,6 +109,9 @@ export function createFlow({
       const summary: AccountSummary = await api.me()
       const address = summary.accounts.find(({ chain }) => chain === 'stellar')?.address
       return patch({
+        addresses: Object.fromEntries(
+          summary.accounts.map(({ chain, address: on }) => [chain, on])
+        ),
         ...(address === undefined ? {} : { address }),
         ...(summary.balanceUsd === undefined ? {} : { balanceUsd: summary.balanceUsd }),
         ...(summary.recoveryDevices === undefined

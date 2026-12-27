@@ -1,18 +1,17 @@
 import { router } from 'expo-router'
+import { Pressable } from 'react-native'
 
+import mark from '../../assets/onboarding/mark.webp'
 import { useAccount } from '../account/AccountProvider'
 import { Story } from '../onboarding/Story'
-import { useTheme } from '../theme'
 import { Button } from '../ui/Button'
-import { Link } from '../ui/Link'
 import { Notice } from '../ui/Notice'
-import { Screen } from '../ui/Screen'
-import { Body, Headline, Text } from '../ui/Text'
+import { Scene } from '../ui/Scene'
+import { Text } from '../ui/Text'
 import { useFlag } from '../useFlag'
 import { useTask } from '../useTask'
 
 export default function Welcome() {
-  const theme = useTheme()
   const { signIn } = useAccount()
   const { busy, problem, run } = useTask()
   const [introduced, setIntroduced] = useFlag('introduced')
@@ -29,31 +28,36 @@ export default function Welcome() {
     )
   }
   return (
-    <Screen
-      footer={
-        <>
-          <Notice problem={problem} />
-          <Button
-            label="Create your account"
-            disabled={busy}
-            onPress={() => router.push('/create')}
-          />
-          <Button
-            kind="secondary"
-            label={problem === undefined ? 'I already have one' : 'Try signing in again'}
-            busy={busy}
-            onPress={() => run(signIn)}
-          />
-          <Text color={theme.muted} style={{ fontSize: 13, textAlign: 'center', marginTop: 4 }}>
-            Mobile beta, built on Stellar.
+    <Scene
+      picture={mark}
+      light={'a new intelligence\n'}
+      bold="for your money."
+      corner={
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={12}
+          onPress={() => setIntroduced(false)}
+          style={{ alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center' }}
+        >
+          <Text weight={500} color="#ffffff" style={{ fontSize: 15 }}>
+            See how it works
           </Text>
-        </>
+        </Pressable>
       }
     >
-      <Headline light="a new intelligence" bold="for your money." />
-      <Body>Say what you need. See exactly what will happen. Then you approve it.</Body>
-      <Link label="Try it with a sample account" onPress={() => router.push('/demo')} />
-      <Link label="Watch the introduction again" onPress={() => setIntroduced(false)} />
-    </Screen>
+      <Notice problem={problem} />
+      <Button
+        kind="light"
+        label="Create your account"
+        disabled={busy}
+        onPress={() => router.push('/create')}
+      />
+      <Button
+        kind="ghost"
+        label={problem === undefined ? 'Sign in' : 'Try signing in again'}
+        busy={busy}
+        onPress={() => run(signIn)}
+      />
+    </Scene>
   )
 }

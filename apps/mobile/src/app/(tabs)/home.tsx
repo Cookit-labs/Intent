@@ -1,40 +1,38 @@
-import { router, useFocusEffect } from 'expo-router'
+import { router, useFocusEffect, useIsFocused } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
 import { useCallback, useRef, useState } from 'react'
-import { ActivityIndicator, AppState, Linking, Pressable, StyleSheet } from 'react-native'
+import { AppState, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useAccount } from '../../account/AccountProvider'
 import { shouldAskRecovery } from '../../account/flow'
-import { homeState, type HomeState } from '../../account/home-state'
-import { money, NETWORK_NAME } from '../../backend'
+import { homeState } from '../../account/home-state'
+import { money } from '../../backend'
+import { Hero, OVERLAP } from '../../home/Hero'
+import { Markets } from '../../home/Markets'
+import { Protect } from '../../home/Protect'
 import { loadActivity, type ActivityItem } from '../../money/activity'
 import { useTheme } from '../../theme'
-import { Actions } from '../../ui/Actions'
 import { ActivityList } from '../../ui/ActivityList'
-import { Balance } from '../../ui/Balance'
-import { Button } from '../../ui/Button'
-import { Guide } from '../../ui/Guide'
+import { Card } from '../../ui/Card'
 import { Icon, ICONS } from '../../ui/Icon'
-import { Link } from '../../ui/Link'
-import { Screen } from '../../ui/Screen'
-import { Body, Text } from '../../ui/Text'
+import { Section } from '../../ui/Section'
+import { Text } from '../../ui/Text'
 import { useTask } from '../../useTask'
 
 const RECENT = 3
-const HELP_URL = 'https://app.runintent.xyz'
-
-const NOTE: Record<HomeState, string> = {
-  unknown: 'Reading your balance.',
-  empty: 'Your account is open and holds nothing yet.',
-  unprotected: 'Held in digital dollars. No recovery device yet.',
-  active: 'Held in digital dollars. Only you can open it.',
-}
 
 export default function Home() {
   const theme = useTheme()
-  const { session, refreshAccount, signOut } = useAccount()
+  const insets = useSafeAreaInsets()
+  const onScreen = useIsFocused()
+  const { session, refreshAccount } = useAccount()
   const account = useTask()
   const history = useTask()
   const [recent, setRecent] = useState<ActivityItem[]>()
+  const [heroHeight, setHeroHeight] = useState(0)
+  const [past, setPast] = useState(false)
+  const [pulled, setPulled] = useState(false)
 
   const focused = useRef(false)
 
@@ -69,97 +67,66 @@ export default function Home() {
   )
 
   const state = homeState(session)
-  const balance = session?.balanceUsd
-  const stale = account.problem !== undefined
   const failed = account.problem ?? history.problem
   return (
-    <Screen
-      tab
-      footer={<Button kind="secondary" label="Sign out" onPress={() => void signOut()} />}
-    >
-      <Balance
-        amount={balance}
-        note={
-          !stale
-            ? NOTE[state]
-            : balance === undefined
-              ? "We couldn't read your balance."
-              : 'This is the last balance we read. It may have changed.'
+    <View style={{ flex: 1, backgroundColor: theme.background }}>
+      {onScreen ? <StatusBar style={past && !theme.dark ? 'dark' : 'light'} /> : null}
+      <ScrollView
+        scrollEventThrottle={32}
+        onScroll={({ nativeEvent }) =>
+          setPast(nativeEvent.contentOffset.y > heroHeight - OVERLAP - insets.top)
         }
-      />
-
-      {account.problem === undefined ? null : (
-        <>
-          <Guide
-            warn
-            title="Your balance isn't up to date"
-            body={account.problem.message}
-            label="Try again"
-            busy={account.busy}
-            onPress={refresh}
+        refreshControl={
+          <RefreshControl
+            refreshing={pulled && account.busy}
+            progressViewOffset={insets.top}
+            onRefresh={() => {
+              setPulled(true)
+              refresh()
+            }}
           />
-          <Link label="Get help on the web app" onPress={() => void Linking.openURL(HELP_URL)} />
-        </>
-      )}
+        }
+      >
+        <View onLayout={({ nativeEvent }) => setHeroHeight(nativeEvent.layout.height)}>
+          <Hero
+            amount={session?.balanceUsd}
+            empty={state === 'empty'}
+            onRetry={account.problem === undefined ? undefined : refresh}
+          />
+        </View>
 
-      {state === 'empty' && !stale ? (
-        <Guide
-          title="Add your first dollars"
-          body={`Your account holds USDC on ${NETWORK_NAME}. See your address, and what to know before you send anything to it.`}
-          label="Add money"
-          onPress={() => router.push('/receive')}
-        />
+        <View style={[styles.page, { backgroundColor: theme.background }]}>
+          <Ask />
+          {state === 'unprotected' ? <Protect /> : null}
+
+          <Section title="Market">
+            <Markets />
+          </Section>
+
+          {recent !== undefined && recent.length > 0 ? (
+            <Section title="Activity" onMore={() => router.push('/activity')}>
+              <Card>
+                <ActivityList items={recent} />
+              </Card>
+            </Section>
+          ) : failed !== undefined ? (
+            <Section title="Activity">
+              <Text color={theme.muted} style={styles.quiet}>
+                {failed.message}
+              </Text>
+            </Section>
+          ) : null}
+        </View>
+      </ScrollView>
+      {past ? (
+        <View style={[styles.scrim, { height: insets.top, backgroundColor: theme.background }]} />
       ) : null}
-      {state === 'unprotected' ? (
-        <Guide
-          warn
-          title="Add a second way in"
-          body="If you lose every device with your key, nobody can get your money back. A recovery device is a spare."
-          label="Add a recovery device"
-          onPress={() => router.push('/recovery')}
-        />
-      ) : null}
-
-      <Prompt />
-      {state === 'empty' ? null : <Actions />}
-
-      {balance === undefined || state === 'empty' ? null : (
-        <Text color={theme.muted} style={styles.aside}>
-          {`On ${NETWORK_NAME}. Home shows your USDC only; other tokens you hold aren't counted here yet.`}
-        </Text>
-      )}
-
-      <Text accessibilityRole="header" weight={600} style={styles.heading}>
-        Recent activity
-      </Text>
-      {recent === undefined ? (
-        failed === undefined ? (
-          <ActivityIndicator color={theme.icon} style={{ alignSelf: 'flex-start' }} />
-        ) : (
-          <>
-            <Body>{"We couldn't load your activity."}</Body>
-            {stale ? null : <Link label="Try again" onPress={refresh} />}
-          </>
-        )
-      ) : recent.length === 0 ? (
-        <Body>Nothing yet. Your swaps and off-ramps will show here.</Body>
-      ) : (
-        <>
-          {failed === undefined ? null : (
-            <Text color={theme.muted} style={styles.aside}>
-              {"We couldn't refresh this list, so it may be out of date."}
-            </Text>
-          )}
-          <ActivityList items={recent} />
-          <Link label="See all activity" onPress={() => router.push('/activity')} />
-        </>
-      )}
-    </Screen>
+    </View>
   )
 }
 
 /** The way into the chat, shaped like the box that opens there. */
-function Prompt() {
+function Ask() {
   const theme = useTheme()
   return (
     <Pressable
@@ -167,33 +134,53 @@ function Prompt() {
       accessibilityLabel="What would you like to do? Opens the chat"
       onPress={() => router.push('/chat')}
       style={({ pressed }) => [
-        styles.prompt,
+        styles.ask,
         {
           backgroundColor: theme.surface,
           borderColor: theme.border,
-          opacity: pressed ? 0.7 : 1,
+          opacity: pressed ? 0.8 : 1,
         },
       ]}
     >
-      <Text style={styles.promptText}>What would you like to do?</Text>
-      <Icon d={ICONS.chat} />
+      <Text color={theme.muted} style={styles.askText}>
+        What would you like to do?
+      </Text>
+      <View style={[styles.askSend, { backgroundColor: theme.accent }]}>
+        <Icon d={ICONS.next} size={20} color={theme.onAccent} />
+      </View>
     </Pressable>
   )
 }
 
 const styles = StyleSheet.create({
-  prompt: {
+  page: {
+    marginTop: -OVERLAP,
+    borderTopLeftRadius: OVERLAP,
+    borderTopRightRadius: OVERLAP,
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 32,
+    gap: 12,
+  },
+  ask: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: 12,
-    minHeight: 60,
+    minHeight: 62,
     borderWidth: 1,
-    borderRadius: 16,
-    paddingHorizontal: 18,
-    paddingVertical: 14,
+    borderRadius: 22,
+    paddingLeft: 20,
+    paddingRight: 9,
+    paddingVertical: 8,
   },
-  promptText: { fontSize: 17, lineHeight: 24, flexShrink: 1 },
-  aside: { fontSize: 13, lineHeight: 19 },
-  heading: { fontSize: 17, marginTop: 12 },
+  askText: { flex: 1, fontSize: 16, lineHeight: 22 },
+  askSend: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quiet: { fontSize: 14, lineHeight: 20, paddingHorizontal: 4 },
+  scrim: { position: 'absolute', top: 0, left: 0, right: 0 },
 })

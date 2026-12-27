@@ -32,6 +32,13 @@
       "expo-router",
       "expo-secure-store",
       [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Intent listens while the mic is on, so you can say a message instead of typing it.",
+          "speechRecognitionPermission": "Your speech may be sent to Apple to turn it into text for your message."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#f6f6f2",

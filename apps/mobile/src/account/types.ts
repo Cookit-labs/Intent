@@ -30,6 +30,8 @@ export interface Session extends Tokens {
   credentialId: string
   /** The account's Stellar address. Absent until the backend has given it. */
   address?: string
+  /** The account's address on every blockchain it is open on, as the backend listed them. */
+  addresses?: Record<string, string>
   /** The last balance the backend gave, in dollars. Absent until it has given one. */
   balanceUsd?: string
   recoveryAdded?: boolean

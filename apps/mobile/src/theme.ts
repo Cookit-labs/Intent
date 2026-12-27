@@ -17,6 +17,11 @@ export interface Theme {
   mark: string
   /** Something needs attention, such as an old balance. Never decoration. */
   warn: string
+  /** A line on a chart. */
+  line: string
+  /** A price that went up, and one that went down. */
+  up: string
+  down: string
   /** Chat bubbles, the same as the web app's: the person's in a tint of the brand, Intent's plain. */
   bubbleMe: string
   onBubbleMe: string
@@ -38,6 +43,9 @@ export const dark: Theme = {
   icon: '#c9cbf5',
   mark: '#ffffff',
   warn: '#d3b071',
+  line: '#a9adee',
+  up: '#7fc79b',
+  down: '#e59a93',
   bubbleMe: '#bcbfe6',
   onBubbleMe: '#1f2151',
   bubbleAgent: '#303264',
@@ -57,6 +65,9 @@ const light: Theme = {
   icon: BRAND,
   mark: '#17181d',
   warn: '#7d5a17',
+  line: BRAND,
+  up: '#2b7a4b',
+  down: '#b0413a',
   bubbleMe: '#dedff2',
   onBubbleMe: '#2a2e6f',
   bubbleAgent: '#ffffff',
