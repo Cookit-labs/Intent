@@ -7,6 +7,7 @@ import { priceSwap } from '../backend'
 import { atLeast, coins, dollars, fromUnits, parseAmount } from '../money/amount'
 import type { Quote } from '../money/api'
 import { choose, coinsOn, type ChainId, type Pair } from '../money/chains'
+import type { Receipt } from '../money/spend'
 import { useTheme } from '../theme'
 import { Approve } from '../ui/Approve'
 import { Button } from '../ui/Button'
@@ -18,8 +19,10 @@ import { Notice } from '../ui/Notice'
 import { Amount, AmountInput, Have, Picked, place, Side } from '../ui/Side'
 import { Stage } from '../ui/Stage'
 import { SLIPPAGE_BPS, sourceName } from '../ui/SwapDetails'
+import { txRows } from '../ui/explore'
 import { useAssets } from '../useAssets'
 import { useOpenChains } from '../useOpenChains'
+import { useSendSounds } from '../useSendSounds'
 import { useTask } from '../useTask'
 
 /** Long enough that a price isn't asked for on every key. */
@@ -46,7 +49,8 @@ export default function Swap() {
   const [picking, setPicking] = useState<keyof Pair>()
   const [guess, setGuess] = useState<{ key: string; quote?: Quote; problem?: Problem }>()
   const [quote, setQuote] = useState<Quote>()
-  const [done, setDone] = useState(false)
+  const [receipt, setReceipt] = useState<Receipt>()
+  const sounds = useSendSounds()
   const [held, setHeld] = useState(false)
 
   const { from, to } = pair
@@ -77,7 +81,7 @@ export default function Swap() {
     setPair(next)
   }
 
-  if (quote !== undefined && done) {
+  if (quote !== undefined && receipt !== undefined) {
     return (
       <Done
         light="your swap is"
@@ -86,6 +90,8 @@ export default function Swap() {
         rows={[
           { label: 'You swapped', value: coins(fromUnits(quote.sendAmount), place(from)) },
           { label: 'You get about', value: coins(fromUnits(quote.destAmount), place(to)) },
+          { label: 'Swapped on', value: sourceName(quote.source) },
+          ...txRows(receipt.hash),
         ]}
       />
     )
@@ -112,7 +118,11 @@ export default function Swap() {
         footer={
           <Approve
             spend={{ action: 'swap', quote, slippageBps: SLIPPAGE_BPS }}
-            onDone={() => setDone(true)}
+            sounds={sounds}
+            onDone={(next) => {
+              sounds.sent()
+              setReceipt(next)
+            }}
             onHold={setHeld}
             onEdit={() => setQuote(undefined)}
           />

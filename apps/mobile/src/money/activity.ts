@@ -9,6 +9,11 @@ export interface ActivityItem {
   amount: string
   /** ISO time, newest first. */
   at: string
+  /** Set for an off-ramp. */
+  bank?: string
+  /** The payment on Stellar, when it is known. */
+  hash?: string
+  rows: { label: string; value: string }[]
 }
 
 const STATUS: Record<OrderStatus, string> = {
@@ -27,6 +32,15 @@ function fromOrder(order: Order): ActivityItem {
     detail: `${STATUS[order.status]} · ${coins(order.amount, order.coin.toUpperCase())}`,
     amount: naira(order.amountNgn),
     at: order.createdAt ?? '',
+    bank: order.bankName,
+    ...(order.paymentHash ? { hash: order.paymentHash } : {}),
+    rows: [
+      { label: 'Status', value: STATUS[order.status] },
+      { label: 'You paid', value: coins(order.amount, order.coin.toUpperCase()) },
+      { label: 'They get', value: naira(order.amountNgn) },
+      { label: 'Account name', value: order.accountName },
+      { label: 'Bank', value: `${order.bankName} ${order.accountMask}` },
+    ],
   }
 }
 
@@ -39,6 +53,12 @@ function fromRace(race: Race): ActivityItem {
     detail: race.winner === null ? 'Swap' : 'Swap, found by an agent',
     amount: race.sizeUsd === null ? '' : `$${race.sizeUsd.toFixed(2)}`,
     at: race.startedAt,
+    ...(race.executedHash === null ? {} : { hash: race.executedHash }),
+    rows: [
+      { label: 'You swapped', value: race.tokenIn },
+      { label: 'You got', value: race.tokenOut },
+      ...(race.sizeUsd === null ? [] : [{ label: 'Worth', value: `$${race.sizeUsd.toFixed(2)}` }]),
+    ],
   }
 }
 

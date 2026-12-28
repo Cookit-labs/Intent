@@ -11,6 +11,14 @@ import eth from '../../assets/coins/eth.webp'
 import usdc from '../../assets/coins/usdc.webp'
 import usdt from '../../assets/coins/usdt.webp'
 import xlm from '../../assets/coins/xlm.webp'
+import aapl from '../../assets/stocks/aapl.webp'
+import amzn from '../../assets/stocks/amzn.webp'
+import googl from '../../assets/stocks/googl.webp'
+import meta from '../../assets/stocks/meta.webp'
+import msft from '../../assets/stocks/msft.webp'
+import nvda from '../../assets/stocks/nvda.webp'
+import spy from '../../assets/stocks/spy.webp'
+import tsla from '../../assets/stocks/tsla.webp'
 import { coinsOn, type ChainId, type Coin as ChainCoin } from '../money/chains'
 import { useTheme } from '../theme'
 
@@ -36,6 +44,14 @@ const LOGOS: Record<string, typeof usdc> = {
   NEAR: near,
   AVAX: avalanche,
   MON: monad,
+  AAPLx: aapl,
+  NVDAx: nvda,
+  TSLAx: tsla,
+  AMZNx: amzn,
+  GOOGLx: googl,
+  METAx: meta,
+  MSFTx: msft,
+  SPYx: spy,
 }
 
 /** A coin's own logo, or its first letter when we don't have one. */

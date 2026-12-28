@@ -1,6 +1,6 @@
 /*
- * What coins sell for in dollars, from CoinGecko's public prices. One request covers every coin, and
- * nothing about the person is in it.
+ * What coins and stocks sell for in dollars, from CoinGecko's public prices. One request covers them
+ * all, and nothing about the person is in it.
  */
 
 const API = 'https://api.coingecko.com/api/v3/coins'
@@ -19,7 +19,21 @@ export const LISTED = [
   { code: 'MON', name: 'Monad', id: 'monad' },
 ] as const
 
-export type Listed = (typeof LISTED)[number]
+/** Tokens that follow a share price (xStocks), so they trade when the exchange is closed too. */
+export const STOCKS = [
+  { code: 'AAPLx', name: 'Apple', id: 'apple-xstock' },
+  { code: 'NVDAx', name: 'NVIDIA', id: 'nvidia-xstock' },
+  { code: 'TSLAx', name: 'Tesla', id: 'tesla-xstock' },
+  { code: 'AMZNx', name: 'Amazon', id: 'amazon-xstock' },
+  { code: 'GOOGLx', name: 'Alphabet', id: 'alphabet-xstock' },
+  { code: 'METAx', name: 'Meta', id: 'meta-xstock' },
+  { code: 'MSFTx', name: 'Microsoft', id: 'microsoft-xstock' },
+  { code: 'SPYx', name: 'S&P 500', id: 'sp500-xstock' },
+] as const
+
+const ALL = [...LISTED, ...STOCKS]
+export type Stock = (typeof STOCKS)[number]
+export type Listed = (typeof ALL)[number]
 export type Code = Listed['code']
 
 export const RANGES = ['1D', '1W', '1M'] as const
@@ -48,7 +62,7 @@ export function readMarket(body: unknown, at: number): Market {
   const market: Market = {}
   if (!Array.isArray(body)) return market
   for (const row of body as Record<string, unknown>[]) {
-    const coin = LISTED.find(({ id }) => id === row['id'])
+    const coin = ALL.find(({ id }) => id === row['id'])
     const now = row['current_price']
     const change = row['price_change_percentage_24h']
     if (coin === undefined || !isPrice(now) || typeof change !== 'number') continue
@@ -88,12 +102,12 @@ async function get(path: string, send: typeof fetch): Promise<unknown> {
 }
 
 export async function loadMarket(send: typeof fetch = fetch, now = Date.now()): Promise<Market> {
-  const ids = LISTED.map(({ id }) => id).join(',')
+  const ids = ALL.map(({ id }) => id).join(',')
   return readMarket(await get(`/markets?vs_currency=usd&sparkline=true&ids=${ids}`, send), now)
 }
 
 export async function loadMonth(code: Code, send: typeof fetch = fetch): Promise<Point[]> {
-  const id = LISTED.find((coin) => coin.code === code)?.id ?? ''
+  const id = ALL.find((coin) => coin.code === code)?.id ?? ''
   return readMonth(await get(`/${id}/market_chart?vs_currency=usd&days=30`, send))
 }
 

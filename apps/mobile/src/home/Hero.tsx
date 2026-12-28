@@ -7,10 +7,10 @@ import { Mark } from '../Mark'
 import { dollars } from '../money/amount'
 import { Backdrop } from '../ui/Backdrop'
 import { Button } from '../ui/Button'
-import { Coin } from '../ui/Coin'
 import { Icon, ICONS } from '../ui/Icon'
 import { NIGHT } from '../ui/Scene'
 import { Text } from '../ui/Text'
+import { WalletName } from '../ui/WalletName'
 import { useFlag } from '../useFlag'
 
 import { Amount } from './Amount'
@@ -46,6 +46,9 @@ export function Hero({
     <View style={[styles.hero, { paddingTop: insets.top + 10 }]}>
       <Backdrop />
       <View style={styles.top}>
+        <View pointerEvents="box-none" style={styles.name}>
+          <WalletName />
+        </View>
         <Mark size={38} color="#ffffff" />
         <View style={{ flex: 1 }} />
         <Round
@@ -60,12 +63,6 @@ export function Hero({
       </View>
 
       <View style={styles.middle}>
-        <View style={styles.asset}>
-          <Coin code="USDC" size={20} />
-          <Text weight={500} color="#d9dae2" style={styles.assetText}>
-            USDC on Stellar
-          </Text>
-        </View>
         {amount === undefined ? (
           <Text
             weight={600}
@@ -143,6 +140,16 @@ const styles = StyleSheet.create({
     paddingBottom: OVERLAP + 26,
   },
   top: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  /** Centred on the screen, and clear of the two buttons on the right. */
+  name: {
+    position: 'absolute',
+    left: 102,
+    right: 102,
+    top: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   round: {
     width: 42,
     height: 42,
@@ -152,8 +159,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   middle: { alignItems: 'center', paddingTop: 52, paddingBottom: 44 },
-  asset: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  assetText: { fontSize: 15, lineHeight: 21 },
   unknown: { fontSize: 58, lineHeight: 72 },
   stale: { backgroundColor: DISC, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 7 },
   staleText: { fontSize: 13, lineHeight: 18 },

@@ -11,7 +11,9 @@ import { Avatar } from './Avatar'
 import { Button } from './Button'
 import { CHAIN_LOGOS } from './Coin'
 import { Icon, ICONS } from './Icon'
+import { SavePerson } from './SavePerson'
 import { Text } from './Text'
+import { openTx } from './explore'
 
 const COPIED_MS = 2000
 
@@ -23,6 +25,8 @@ export interface Receipt {
   /** The name that was typed, when it wasn't the address itself. */
   name: string | undefined
   address: string
+  /** What to save them by, when it isn't the address: a `.xlm` name can move. */
+  saveAs: string | undefined
   hash: string | undefined
 }
 
@@ -32,6 +36,7 @@ export function SentReceipt({
   worth,
   name,
   address,
+  saveAs,
   hash,
   onDone,
 }: Receipt & { onDone: () => void }) {
@@ -46,8 +51,7 @@ export function SentReceipt({
     })
   )
   const { fee, total } = feeOn(amount)
-  // The sample account's payments aren't on any network, so they have nothing to look up.
-  const reference = hash === 'sample' ? undefined : hash
+  const onOpen = openTx(hash)
   const share = () => {
     const lines = [
       `Sent ${coins(amount, asset)} on Stellar`,
@@ -55,7 +59,7 @@ export function SentReceipt({
       `Fee: ${feeLabel(fee, asset)}`,
       `Total: ${coins(total, asset)}`,
       `Time: ${time}`,
-      ...(reference === undefined ? [] : [`Reference: ${reference}`]),
+      ...(hash === undefined ? [] : [`Transaction ID: ${hash}`]),
     ]
     Share.share({ message: lines.join('\n') }).catch(() => undefined)
   }
@@ -121,12 +125,32 @@ export function SentReceipt({
           Stellar
         </Line>
         <Line label="Time">{time}</Line>
-        {reference === undefined ? null : (
-          <Line label="Reference" trailing={<Copy text={reference} what="reference" />}>
-            {shortAddress(reference)}
-          </Line>
+        {hash === undefined || onOpen === undefined ? null : (
+          <View style={styles.row}>
+            <Text color={theme.muted} style={styles.text}>
+              Transaction ID
+            </Text>
+            <View style={styles.end}>
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel={`Transaction ${shortAddress(hash)}`}
+                accessibilityHint="Opens Stellar Expert"
+                hitSlop={10}
+                onPress={onOpen}
+                style={({ pressed }) => [styles.link, { opacity: pressed ? 0.6 : 1 }]}
+              >
+                <Text weight={500} color={theme.icon} style={styles.text}>
+                  {shortAddress(hash)}
+                </Text>
+                <Icon d={ICONS.out} size={15} />
+              </Pressable>
+              <Copy text={hash} what="transaction ID" />
+            </View>
+          </View>
         )}
       </View>
+
+      <SavePerson place={{ kind: 'wallet', to: saveAs ?? address }} />
 
       <View style={styles.buttons}>
         <View style={styles.button}>
@@ -143,12 +167,10 @@ export function SentReceipt({
 function Line({
   label,
   leading,
-  trailing,
   children,
 }: {
   label: string
   leading?: ReactNode
-  trailing?: ReactNode
   children: string
 }) {
   const theme = useTheme()
@@ -162,7 +184,6 @@ function Line({
         <Text weight={500} style={[styles.text, styles.shrink, styles.value]}>
           {children}
         </Text>
-        {trailing}
       </View>
     </View>
   )
@@ -226,6 +247,7 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   value: { textAlign: 'right', fontVariant: ['tabular-nums'] },
   logo: { width: 20, height: 20, borderRadius: 10 },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   full: {
     flexDirection: 'row',
     alignItems: 'center',

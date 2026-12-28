@@ -1,23 +1,18 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
-import Svg, { Path } from 'react-native-svg'
 
-import { LISTED, moved, priced, type Code, type Point } from '../money/market'
+import { LISTED, moved, priced, type Code, type Market } from '../money/market'
 import { useTheme } from '../theme'
 import { Card } from '../ui/Card'
 import { Coin } from '../ui/Coin'
 import { Text } from '../ui/Text'
 
 import { PriceChart } from './PriceChart'
-import { useMarket } from './useMarket'
-
-const DAY = 25
-const SPARK = { width: 64, height: 28 }
+import { Spark } from './Spark'
 
 /** One coin with its chart, and every other coin under it. Pressing one puts it on top. */
-export function Markets() {
+export function Markets({ market, reload }: { market: Market | undefined; reload: () => void }) {
   const theme = useTheme()
-  const { market, reload } = useMarket()
   const [code, setCode] = useState<Code>('XLM')
   const coin = LISTED.find((listed) => listed.code === code) ?? LISTED[0]
   return (
@@ -59,7 +54,7 @@ export function Markets() {
                   {listed.code}
                 </Text>
               </View>
-              {price === undefined ? null : <Spark points={price.week.slice(-DAY)} />}
+              {price === undefined ? null : <Spark points={price.week} />}
               <View style={styles.end}>
                 <Text weight={600} style={styles.title}>
                   {price === undefined ? '–' : priced(price.now)}
@@ -82,28 +77,6 @@ export function Markets() {
         Prices by CoinGecko
       </Text>
     </View>
-  )
-}
-
-/** The last day in one small line. */
-function Spark({ points }: { points: Point[] }) {
-  const theme = useTheme()
-  const d = useMemo(() => {
-    const prices = points.map(({ price }) => price)
-    const low = Math.min(...prices)
-    const span = Math.max(...prices) - low || 1
-    return prices
-      .map((price, i) => {
-        const x = 1 + (i / Math.max(1, prices.length - 1)) * (SPARK.width - 2)
-        const y = 2 + (1 - (price - low) / span) * (SPARK.height - 4)
-        return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`
-      })
-      .join(' ')
-  }, [points])
-  return (
-    <Svg width={SPARK.width} height={SPARK.height}>
-      <Path d={d} fill="none" stroke={theme.line} strokeWidth={1.6} strokeLinejoin="round" />
-    </Svg>
   )
 }
 

@@ -54,7 +54,12 @@ export function Sent({ sounds, ...receipt }: Props) {
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
-      <ScrollView bounces={false} contentContainerStyle={styles.scroll}>
+      <ScrollView
+        bounces={false}
+        // The sheet for saving them has a keyboard, and its buttons must take the first tap.
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scroll}
+      >
         <View style={{ height: tall - cut, overflow: 'hidden' }}>
           <View style={{ height: tall, marginTop: -cut }}>
             <Image source={plinth} accessible={false} style={{ width, height: tall }} />

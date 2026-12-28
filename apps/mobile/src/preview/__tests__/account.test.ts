@@ -52,7 +52,46 @@ describe('sample account', () => {
     expect(network).not.toHaveBeenCalled()
   })
 
-  it('refuses every other payment and never touches the network', async () => {
+  it('plays out a swap, and shows it in activity', async () => {
+    const { flow, money } = setup('funded')
+    await flow.createAccount()
+    const quote = await money.quote('USDC', 'XLM', '84.5')
+    const { envelope } = await money.build({ action: 'swap', quote, slippageBps: 50 })
+    await money.submit(envelope, sampleAssertion('main'))
+    expect(await flow.refreshAccount()).toMatchObject({ balanceUsd: '1200' })
+    expect((await money.races('a'))[0]).toMatchObject({ tokenIn: 'USDC', tokenOut: 'XLM' })
+  })
+
+  it('plays out an off-ramp, from the order to the naira landing', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { flow, money } = setup('funded')
+    await flow.createAccount()
+    const { code = '' } = (await money.banks())[0] ?? {}
+    const order = await money.createOrder({
+      account: 'a',
+      amountUsdc: 100,
+      bankCode: code,
+      accountNumber: '0123456789',
+      idempotencyKey: 'k',
+    })
+    expect(order).toMatchObject({
+      status: 'waiting',
+      amountNgn: '149600.00',
+      accountMask: '••••6789',
+    })
+    // Not paid yet, so not in activity.
+    expect(await money.orders()).toHaveLength(1)
+    const { envelope } = await money.build({ action: 'offramp', orderId: order.id })
+    await money.submit(envelope, sampleAssertion('main'))
+    expect(await money.order(order.id)).toMatchObject({ status: 'processing' })
+    vi.setSystemTime(Date.now() + 7000)
+    expect(await money.order(order.id)).toMatchObject({ status: 'paid' })
+    expect(await money.orders()).toHaveLength(2)
+    expect(await flow.refreshAccount()).toMatchObject({ balanceUsd: '1184.5' })
+    vi.useRealTimers()
+  })
+
+  it('refuses every payment while empty, and never touches the network', async () => {
     const network = vi.spyOn(globalThis, 'fetch')
     const { flow, money } = setup('new')
     await flow.createAccount()
@@ -62,13 +101,9 @@ describe('sample account', () => {
     await expect(money.submit('envelope', sampleAssertion('main'))).rejects.toMatchObject({
       kind: 'refused',
     })
-    const funded = setup('funded')
-    await funded.flow.createAccount()
-    const quote = await funded.money.quote('USDC', 'XLM', '1')
+    const quote = await money.quote('USDC', 'XLM', '1')
     expect(quote.source).toBe('Sample only')
-    await expect(
-      funded.money.build({ action: 'swap', quote, slippageBps: 50 })
-    ).rejects.toMatchObject({
+    await expect(money.build({ action: 'swap', quote, slippageBps: 50 })).rejects.toMatchObject({
       kind: 'refused',
     })
     expect(network).not.toHaveBeenCalled()

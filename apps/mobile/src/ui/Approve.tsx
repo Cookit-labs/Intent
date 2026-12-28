@@ -28,8 +28,9 @@ interface Props {
   onUnsure?: () => void
   /** Whether leaving now could lose track of a payment. */
   onHold?: (held: boolean) => void
+  sounds: SendSounds
   /** Swipe instead of press. `label` is the amount, such as "50 USDC", and `coin` its code. */
-  swipe?: { label: string; coin: string; sounds: SendSounds }
+  swipe?: { label: string; coin: string }
 }
 
 /** The one button that moves money. Pressing or swiping it asks for the passkey. */
@@ -41,6 +42,7 @@ export function Approve({
   onEdit,
   onUnsure,
   onHold,
+  sounds,
   swipe,
 }: Props) {
   const [pay] = useState(() => newSpend(spend, raceId))
@@ -68,7 +70,7 @@ export function Approve({
 
   async function send() {
     if (swipe === undefined) {
-      onDone(await pay())
+      onDone(await pay(sounds.sending))
       return
     }
     let left = 0
@@ -78,7 +80,7 @@ export function Approve({
       receipt = await pay(() => {
         left = Date.now()
         setPhase('sending')
-        swipe.sounds.sending()
+        sounds.sending()
       })
     } catch (e) {
       setPhase('idle')
@@ -107,7 +109,7 @@ export function Approve({
           coin={swipe.coin}
           phase={phase}
           disabled={disabled}
-          onLand={swipe.sounds.land}
+          onLand={sounds.land}
           onSwipe={() => run(send)}
         />
       )}

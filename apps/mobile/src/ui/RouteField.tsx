@@ -2,6 +2,8 @@ import { getStringAsync } from 'expo-clipboard'
 import { Pressable, StyleSheet, TextInput, View } from 'react-native'
 
 import { recipientKind, shortAddress } from '../money/recipient'
+import { ownerOf } from '../people/people'
+import { usePeople } from '../people/usePeople'
 import { useTheme } from '../theme'
 
 import { Avatar } from './Avatar'
@@ -20,6 +22,8 @@ export function RouteField({ value, onChange, own }: Props) {
   const theme = useTheme()
   const to = value.trim()
   const kind = recipientKind(to)
+  const { people } = usePeople()
+  const owner = ownerOf(people, { kind: 'wallet', to })
   const paste = () =>
     void getStringAsync().then(
       (text) => {
@@ -39,7 +43,7 @@ export function RouteField({ value, onChange, own }: Props) {
           onChangeText={onChange}
           autoCapitalize="none"
           autoCorrect={false}
-          placeholder="Address or name.xlm"
+          placeholder="Name, address or name.xlm"
           placeholderTextColor={theme.muted}
           selectionColor={theme.accent}
           style={[styles.input, { color: theme.text }]}
@@ -65,14 +69,18 @@ export function RouteField({ value, onChange, own }: Props) {
           <Avatar address={to} size={40} />
           <View style={styles.words}>
             <Text weight={600} numberOfLines={1} style={styles.name}>
-              {kind === 'name' ? to : shortAddress(to)}
+              {owner?.name ?? (kind === 'name' ? to : shortAddress(to))}
             </Text>
             <Text color={theme.muted} style={styles.note}>
-              {kind === 'name'
-                ? 'We look up its address next'
-                : kind === 'intent'
-                  ? 'Intent address'
-                  : 'Stellar address'}
+              {owner !== undefined
+                ? kind === 'name'
+                  ? to
+                  : shortAddress(to)
+                : kind === 'name'
+                  ? 'We look up its address next'
+                  : kind === 'intent'
+                    ? 'Intent address'
+                    : 'Stellar address'}
             </Text>
           </View>
           {kind === 'name' ? null : <Icon d={ICONS.check} size={18} />}

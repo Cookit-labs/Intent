@@ -28,6 +28,7 @@ import { Row } from '../ui/Row'
 import { Section } from '../ui/Section'
 import { Stage } from '../ui/Stage'
 import { Text } from '../ui/Text'
+import { WalletName } from '../ui/WalletName'
 import { useFlag } from '../useFlag'
 import { useOpenChains } from '../useOpenChains'
 
@@ -59,6 +60,7 @@ export default function Account() {
           <View style={styles.badge}>
             <Mark size={44} color="#ffffff" />
           </View>
+          <WalletName big />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={copied ? 'Copied' : 'Copy your Stellar address'}
@@ -68,7 +70,7 @@ export default function Account() {
             }}
             style={({ pressed }) => [styles.address, { opacity: pressed ? 0.6 : 1 }]}
           >
-            <Text weight={600} color="#ffffff" style={styles.addressText}>
+            <Text weight={500} color="#d9dae2" style={styles.addressText}>
               {copied
                 ? 'Copied'
                 : address === undefined
@@ -167,6 +169,12 @@ export default function Account() {
         <Section title="More">
           <Card>
             <Row
+              icon={ICONS.person}
+              title="Saved people"
+              detail="Their addresses and bank accounts"
+              onPress={() => router.push('/people')}
+            />
+            <Row
               icon={ICONS.activity}
               title="Activity"
               detail="Your swaps and off-ramps"
@@ -233,7 +241,7 @@ function Key({
 }
 
 const styles = StyleSheet.create({
-  who: { alignItems: 'center', gap: 14, paddingTop: 18 },
+  who: { alignItems: 'center', gap: 8, paddingTop: 18 },
   badge: {
     width: 84,
     height: 84,
@@ -243,7 +251,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   address: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44 },
-  addressText: { fontSize: 19, lineHeight: 26, letterSpacing: -0.2 },
+  addressText: { fontSize: 15, lineHeight: 21 },
   sections: { gap: 12, marginTop: -12 },
   keys: { flexDirection: 'row', gap: 10 },
   key: { flex: 1, borderWidth: StyleSheet.hairlineWidth, borderRadius: 22, overflow: 'hidden' },

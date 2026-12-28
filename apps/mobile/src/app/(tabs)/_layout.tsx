@@ -11,6 +11,7 @@ const TABS = [
   { name: 'home', title: 'Home', d: ICONS.home, on: ICONS.homeOn },
   { name: 'pay', title: 'Pay', d: ICONS.pay, on: ICONS.payOn },
   { name: 'chat', title: 'Chat', d: ICONS.chat, on: ICONS.chatOn },
+  { name: 'browser', title: 'Browser', d: ICONS.browser, on: ICONS.browserOn },
   { name: 'activity', title: 'Activity', d: ICONS.activity, on: ICONS.activityOn },
 ]
 

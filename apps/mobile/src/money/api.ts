@@ -69,6 +69,10 @@ export interface Order {
   bankName: string
   accountName: string
   accountMask: string
+  /** Where the payout provider takes the dollars. */
+  depositAddress?: string
+  /** The payment on Stellar, once it is known. */
+  paymentHash?: string
   createdAt?: string
 }
 

@@ -1,8 +1,10 @@
 import type { Assertion, Registration } from '../account/types'
 import { fromUnits, toUnits } from '../money/amount'
-import type { Quote, Spend } from '../money/api'
+import type { Order, OrderRequest, Quote, Race, Spend } from '../money/api'
+import { BANKS } from '../money/banks'
 import { CHAINS } from '../money/chains'
 import { feeOn } from '../money/fee'
+import type { Person } from '../people/people'
 
 /*
  * A made-up account for working on the signed-in screens in Expo Go, which can't make a passkey.
@@ -63,14 +65,67 @@ function read(body: string): object {
 
 const FUNDS = toUnits('1284.5')
 
+/** Saved already, so paying somebody by name can be tried. None of them exists. */
+export const SAMPLE_PEOPLE: Person[] = [
+  { id: 'dio', name: 'Dio', wallets: ['dio.xlm'], banks: [] },
+  {
+    id: 'mom',
+    name: 'Nigerian mom ❤️',
+    wallets: [],
+    banks: [
+      { code: '058', bank: 'Guaranty Trust Bank', number: '0123456789', holder: 'Ngozi Okafor' },
+      { code: '100004', bank: 'OPay', number: '8012345678', holder: 'Ngozi Okafor' },
+    ],
+  },
+  { id: 'france', name: 'Mommy in France', wallets: ['mommy.france.xlm'], banks: [] },
+  {
+    id: 'tunde',
+    name: 'Tunde',
+    wallets: ['tunde.xlm'],
+    banks: [
+      {
+        code: '090267',
+        bank: 'Kuda Microfinance Bank',
+        number: '2011223344',
+        holder: 'Tunde Bello',
+      },
+    ],
+  },
+]
+const holderOf = (number: string) =>
+  SAMPLE_PEOPLE.flatMap(({ banks }) => banks).find((bank) => bank.number === number)?.holder ??
+  'Ada Okafor'
+
+const RATE = 1496
+/** Long enough to see the naira on its way before it lands. */
+const PAYOUT_MS = 6000
+
+/** What the person has done since the app opened, newest first. */
+interface Book {
+  /** USDC in or out, in units. */
+  moved: bigint
+  orders: (Order & { paidAt?: number })[]
+  races: Race[]
+}
+
+const now = ({ paidAt, ...order }: Book['orders'][number]): Order => ({
+  ...order,
+  status:
+    paidAt === undefined ? 'waiting' : Date.now() - paidAt < PAYOUT_MS ? 'processing' : 'paid',
+})
+
 function answer(
   path: string,
   body: string,
   sample: Sample,
-  spent: bigint
+  book: Book
 ): [status: number, body: object] {
   const ago = (days: number) => new Date(Date.now() - days * DAY_MS).toISOString()
-  switch (path.split('?')[0]) {
+  const [route = ''] = path.split('?')
+  const asked = route.startsWith('/naira/orders/') ? route.slice('/naira/orders/'.length) : ''
+  const order = book.orders.find(({ id }) => id === asked)
+  if (order !== undefined) return [200, { order: now(order) }]
+  switch (route) {
     case '/auth/passkey/challenge':
       return [200, { challenge: 'sample' }]
     case '/auth/passkey/verify':
@@ -84,25 +139,50 @@ function answer(
         200,
         {
           accounts: CHAINS.map(({ id }) => ({ chain: id, address: ADDRESS })),
-          balanceUsd: sample === 'new' ? '0.00' : fromUnits(FUNDS - spent),
+          balanceUsd: sample === 'new' ? '0.00' : fromUnits(FUNDS + book.moved),
           recoveryDevices: sample === 'protected' ? 1 : 0,
         },
       ]
     case '/accounts/build':
       // 409: the account already has this recovery device.
       if (body.includes('"add_signer"')) return [409, {}]
-      // Sending is played out, so it can be seen. The empty account shows it being refused.
-      if (sample !== 'new' && (JSON.parse(body) as Spend).action === 'transfer') {
-        return [200, { envelope: body, payload: 'sample' }]
-      }
+      // Payments are played out, so they can be seen. The empty account shows one being refused.
+      if (sample !== 'new') return [200, { envelope: body, payload: 'sample' }]
       break
     case '/accounts/submit':
-      if (sample !== 'new') return [200, { hash: 'sample' }]
+      if (sample !== 'new') return [200, {}]
       break
     case '/send/resolve':
       return [200, { address: (JSON.parse(body) as { recipient: string }).recipient }]
+    case '/naira/banks':
+      return [200, { banks: BANKS }]
+    case '/naira/rate':
+      return [200, { ngnPerUsd: RATE }]
+    case '/naira/verify':
+      return [
+        200,
+        { accountName: holderOf((JSON.parse(body) as { accountNumber: string }).accountNumber) },
+      ]
     case '/naira/orders':
-      if (body !== '') break
+      if (body !== '') {
+        if (sample === 'new') break
+        const { amountUsdc, bankCode, accountNumber } = JSON.parse(body) as OrderRequest
+        const made: Order = {
+          id: `sample-${book.orders.length + 1}`,
+          status: 'waiting',
+          coin: 'usdc',
+          amount: String(amountUsdc),
+          amountNgn: (amountUsdc * RATE).toFixed(2),
+          rate: String(RATE),
+          bankName: BANKS.find(({ code }) => code === bankCode)?.name ?? 'Bank',
+          accountName: holderOf(accountNumber),
+          accountMask: `••••${accountNumber.slice(-4)}`,
+          depositAddress: ADDRESS,
+          createdAt: ago(0),
+        }
+        book.orders.unshift(made)
+        return [200, { order: made }]
+      }
       return [
         200,
         {
@@ -110,13 +190,18 @@ function answer(
             sample === 'new'
               ? []
               : [
+                  ...book.orders.filter(({ paidAt }) => paidAt !== undefined).map(now),
                   {
                     id: 'sample-order',
                     status: 'paid',
                     coin: 'usdc',
                     amount: '25',
                     amountNgn: '37400',
-                    bankName: 'Sample Bank',
+                    rate: String(RATE),
+                    bankName: 'Guaranty Trust Bank',
+                    accountName: 'Ada Okafor',
+                    accountMask: '••••6789',
+                    paymentHash: 'a'.repeat(64),
                     createdAt: ago(3),
                   },
                 ],
@@ -130,6 +215,7 @@ function answer(
             sample === 'new'
               ? []
               : [
+                  ...book.races,
                   {
                     raceId: 'sample-race',
                     startedAt: ago(1),
@@ -137,7 +223,7 @@ function answer(
                     tokenOut: 'USDC',
                     sizeUsd: 12.5,
                     winner: 'sample',
-                    executedHash: 'sample',
+                    executedHash: 'b'.repeat(64),
                     executedOk: true,
                   },
                 ],
@@ -166,13 +252,39 @@ function answer(
   return [400, { message: "This is a sample account, so that isn't available here." }]
 }
 
-/** The USDC a payment takes, fee included. `submitted` holds what `/accounts/build` handed out. */
-function usdcIn(submitted: string): bigint {
+/** Shaped like a transaction on Stellar, but not one. */
+const sampleHash = () =>
+  Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join('')
+
+/** Writes a payment down under its hash. `submitted` holds what `/accounts/build` handed out. */
+function settle(submitted: string, book: Book, hash: string) {
   const { envelope } = JSON.parse(submitted) as { envelope: string }
   const spend = JSON.parse(envelope) as Spend
-  return spend.action === 'transfer' && spend.asset === 'USDC'
-    ? toUnits(feeOn(spend.amount).total)
-    : 0n
+  if (spend.action === 'transfer') {
+    if (spend.asset === 'USDC') book.moved -= toUnits(feeOn(spend.amount).total)
+    return
+  }
+  if (spend.action === 'offramp') {
+    const order = book.orders.find(({ id }) => id === spend.orderId)
+    if (order === undefined) return
+    order.paidAt = Date.now()
+    order.paymentHash = hash
+    book.moved -= toUnits(order.amount)
+    return
+  }
+  const { from, to, sendAmount, destAmount } = spend.quote
+  if (from.code === 'USDC') book.moved -= BigInt(sendAmount)
+  if (to.code === 'USDC') book.moved += BigInt(destAmount)
+  book.races.unshift({
+    raceId: `sample-race-${book.races.length + 1}`,
+    startedAt: new Date().toISOString(),
+    tokenIn: from.code,
+    tokenOut: to.code,
+    sizeUsd: Number(fromUnits(BigInt(sendAmount))) * (PRICES[from.code] ?? 1),
+    winner: null,
+    executedHash: hash,
+    executedOk: true,
+  })
 }
 
 /**
@@ -180,13 +292,15 @@ function usdcIn(submitted: string): bigint {
  * `sendingMs`, as a real one would.
  */
 export function sampleFetch(baseUrl: string, sample: () => Sample, sendingMs = 0): typeof fetch {
-  let spent = 0n
+  const book: Book = { moved: 0n, orders: [], races: [] }
   return async (url, init) => {
     const path = String(url).slice(baseUrl.length)
     const body = typeof init?.body === 'string' ? init.body : ''
-    const [status, json] = answer(path, body, sample(), spent)
+    const [status, json] = answer(path, body, sample(), book)
     if (path === '/accounts/submit' && status === 200) {
-      spent += usdcIn(body)
+      const hash = sampleHash()
+      Object.assign(json, { hash })
+      settle(body, book, hash)
       await new Promise((resolve) => setTimeout(resolve, sendingMs))
     }
     return new Response(JSON.stringify(json), { status })

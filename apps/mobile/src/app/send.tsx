@@ -13,6 +13,8 @@ import { FEE_RATE, feeLabel, feeOn } from '../money/fee'
 import { recipientKind } from '../money/recipient'
 import type { Receipt } from '../money/spend'
 import { worth } from '../money/worth'
+import { ownerOf } from '../people/people'
+import { usePeople } from '../people/usePeople'
 import { useTheme } from '../theme'
 import { Approve } from '../ui/Approve'
 import { Button } from '../ui/Button'
@@ -21,6 +23,7 @@ import { Notice } from '../ui/Notice'
 import { ReviewRows } from '../ui/ReviewRows'
 import { RouteCard } from '../ui/RouteCard'
 import { RouteField } from '../ui/RouteField'
+import { SavedPlaces } from '../ui/SavedPlaces'
 import { Sent, SentSoon } from '../ui/Sent'
 import { Amount, AmountInput, Have, Picked, Side } from '../ui/Side'
 import { Stage } from '../ui/Stage'
@@ -52,7 +55,11 @@ export default function Send() {
   const [held, setHeld] = useState(false)
   const [picking, setPicking] = useState(false)
   const coin: Coin = { chain: 'stellar', code: asset }
-  const typedName = name === transfer?.to ? undefined : name
+  const { people } = usePeople()
+  const owner = [name, transfer?.to ?? '']
+    .map((place) => ownerOf(people, { kind: 'wallet', to: place }))
+    .find((person) => person !== undefined)
+  const typedName = owner?.name ?? (name === transfer?.to ? undefined : name)
 
   async function review() {
     const amount = parseAmount(typed)
@@ -93,6 +100,7 @@ export default function Send() {
         worth={worth(transfer.amount, transfer.asset, market)}
         name={typedName}
         address={transfer.to}
+        saveAs={name}
         hash={receipt.hash}
         sounds={sounds}
       />
@@ -124,8 +132,8 @@ export default function Send() {
             swipe={{
               label: coins(transfer.amount, transfer.asset),
               coin: transfer.asset,
-              sounds,
             }}
+            sounds={sounds}
             onDone={(next) => {
               setReceipt(next)
               refreshAccount().catch(() => undefined)
@@ -196,6 +204,16 @@ export default function Send() {
           }}
           own={session?.address}
         />
+        {recipientKind(to) === undefined ? (
+          <SavedPlaces
+            kind="wallet"
+            search={to}
+            onPick={(place) => {
+              clear()
+              setTo(place.to)
+            }}
+          />
+        ) : null}
       </Stage>
       {picking ? (
         <CoinSheet

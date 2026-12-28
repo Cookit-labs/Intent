@@ -11,6 +11,8 @@ import { money } from '../../backend'
 import { Hero, OVERLAP } from '../../home/Hero'
 import { Markets } from '../../home/Markets'
 import { Protect } from '../../home/Protect'
+import { Stocks } from '../../home/Stocks'
+import { useMarket } from '../../home/useMarket'
 import { loadActivity, type ActivityItem } from '../../money/activity'
 import { useTheme } from '../../theme'
 import { ActivityList } from '../../ui/ActivityList'
@@ -29,6 +31,7 @@ export default function Home() {
   const { session, refreshAccount } = useAccount()
   const account = useTask()
   const history = useTask()
+  const { market, reload } = useMarket()
   const [recent, setRecent] = useState<ActivityItem[]>()
   const [heroHeight, setHeroHeight] = useState(0)
   const [past, setPast] = useState(false)
@@ -72,6 +75,8 @@ export default function Home() {
     <View style={{ flex: 1, backgroundColor: theme.background }}>
       {onScreen ? <StatusBar style={past && !theme.dark ? 'dark' : 'light'} /> : null}
       <ScrollView
+        // Naming the wallet opens a keyboard, and its button must take the first tap.
+        keyboardShouldPersistTaps="handled"
         scrollEventThrottle={32}
         onScroll={({ nativeEvent }) =>
           setPast(nativeEvent.contentOffset.y > heroHeight - OVERLAP - insets.top)
@@ -99,8 +104,12 @@ export default function Home() {
           <Ask />
           {state === 'unprotected' ? <Protect /> : null}
 
-          <Section title="Market">
-            <Markets />
+          <Section title="Stocks">
+            <Stocks market={market} reload={reload} />
+          </Section>
+
+          <Section title="Coins">
+            <Markets market={market} reload={reload} />
           </Section>
 
           {recent !== undefined && recent.length > 0 ? (

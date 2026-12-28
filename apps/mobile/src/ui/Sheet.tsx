@@ -5,6 +5,7 @@ import {
   KeyboardAvoidingView,
   Modal,
   PanResponder,
+  Platform,
   Pressable,
   StyleSheet,
   useWindowDimensions,
@@ -131,7 +132,12 @@ export function Sheet({ title, onClose, children }: Props) {
           style={StyleSheet.absoluteFill}
         />
       </Animated.View>
-      <KeyboardAvoidingView behavior="padding" pointerEvents="box-none" style={styles.room}>
+      <KeyboardAvoidingView
+        // Android already shrinks a modal for the keyboard. Doing it twice squeezes the page.
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        pointerEvents="box-none"
+        style={styles.room}
+      >
         <Animated.View
           accessibilityViewIsModal
           style={[

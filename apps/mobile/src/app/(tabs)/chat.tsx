@@ -15,8 +15,10 @@ import { useAccount } from '../../account/AccountProvider'
 import { toProblem } from '../../account/errors'
 import { money } from '../../backend'
 import { Bubble, Pill, Said } from '../../chat/Bubble'
+import { PayCard } from '../../chat/PayCard'
 import { Race } from '../../chat/Race'
 import { MAX_MESSAGE } from '../../chat/heard'
+import { askWhich, optionsFor, priced, readPay, readReply, type Pending } from '../../chat/pay'
 import {
   EMPTY_RACE,
   endRace,
@@ -30,12 +32,15 @@ import { useVoice } from '../../chat/useVoice'
 import { coins, dollars } from '../../money/amount'
 import type { Quote } from '../../money/api'
 import { shortAddress } from '../../money/recipient'
+import type { Place } from '../../people/people'
+import { usePeople } from '../../people/usePeople'
 import { useTheme } from '../../theme'
 import { Approve } from '../../ui/Approve'
 import { Button } from '../../ui/Button'
 import { Icon, ICONS } from '../../ui/Icon'
 import { SLIPPAGE_BPS, SwapDetails } from '../../ui/SwapDetails'
 import { Headline, Text } from '../../ui/Text'
+import { useSendSounds, type SendSounds } from '../../useSendSounds'
 
 /** Longer than any agent is given, so this only ends a connection that has gone quiet. */
 const RACE_MS = 120_000
@@ -47,7 +52,28 @@ type Item =
   | { kind: 'intent'; text: string }
   | { kind: 'race'; race: RaceState }
   | { kind: 'swap'; quote: Quote; raceId?: string | undefined; done: boolean }
+  | { kind: 'pay'; pending: Pending; asset: string; amount?: string; note?: string }
   | Extract<Answer, { kind: 'send' | 'offramp' }>
+
+/** Opens the payment filled in. It still has to be checked and approved there. */
+function openPlace(place: Place, asset: string, amount: string | undefined) {
+  if (place.kind === 'wallet') {
+    router.push({
+      pathname: '/send',
+      params: { asset, to: place.to, ...(amount === undefined ? {} : { amount }) },
+    })
+    return
+  }
+  router.push({
+    pathname: '/off-ramp',
+    params: {
+      bankCode: place.code,
+      bankName: place.bank,
+      account: place.number,
+      ...(amount === undefined || asset !== 'USDC' ? {} : { amount }),
+    },
+  })
+}
 
 export default function Chat() {
   const theme = useTheme()
@@ -63,6 +89,10 @@ export default function Chat() {
   const history = useRef<Turn[]>([])
   const running = useRef(false)
   const abort = useRef(new AbortController())
+  const { people } = usePeople()
+  const sounds = useSendSounds()
+  /** A payment by name that still needs an answer, and how it was priced. */
+  const pending = useRef<{ of: Pending; asset: string; amount?: string } | undefined>(undefined)
   const voice = useVoice(setDraft)
   const stopVoice = voice.cancel
   // Leaving the tab doesn't unmount it, and the mic must never stay on out of sight.
@@ -88,7 +118,8 @@ export default function Chat() {
     add({ kind: 'me', text: said })
     const turns: Turn[] = [...open.current, { role: 'user', content: said }]
     try {
-      const answer = await understand(money, turns, history.current, session?.address)
+      if (await answered(said)) return
+      const answer = await understand(money, turns, history.current, session?.address, people)
       await act(answer, turns)
     } catch (e) {
       add({ kind: 'intent', text: toProblem(e).message })
@@ -98,6 +129,45 @@ export default function Chat() {
       running.current = false
       setBusy(false)
     }
+  }
+
+  /** Takes a message as the answer about a payment by name, if that is what it is. */
+  async function answered(said: string): Promise<boolean> {
+    const waiting = pending.current
+    pending.current = undefined
+    if (waiting === undefined || readPay(said) !== undefined) return false
+    const reply = readReply(waiting.of, said)
+    if (reply === undefined) return false
+    if (reply.kind === 'open') {
+      openPlace(reply.option.place, waiting.asset, waiting.amount)
+      add({ kind: 'intent', text: 'Opened. Check it before you send.' })
+    } else if (reply.kind === 'none') {
+      add({ kind: 'intent', text: 'Okay. Nothing was sent.' })
+    } else await choose(reply.pending)
+    return true
+  }
+
+  /** Asks who and where. A name alone never sends anything. */
+  async function choose(of: Pending) {
+    const { pay } = of
+    if (pay.amount === undefined) {
+      const [first] = of.people
+      const who = of.people.length === 1 && first !== undefined ? first.name : pay.who
+      add({ kind: 'intent', text: `How much do you want to send to ${who}?` })
+      pending.current = { of, asset: pay.unit }
+      return
+    }
+    const options = optionsFor(pay, of.people)
+    const needsRate =
+      pay.unit === 'NGN' ||
+      pay.into === 'bank' ||
+      options.some(({ place }) => place.kind === 'bank')
+    const rate = needsRate ? await money.rate().catch(() => undefined) : undefined
+    const { asset, amount, note } = priced(pay, options, rate)
+    const cost = { asset, ...(amount === undefined ? {} : { amount }) }
+    add({ kind: 'intent', text: askWhich(pay, of.people) })
+    add({ kind: 'pay', pending: of, ...cost, ...(note === undefined ? {} : { note }) })
+    if (options.length > 0) pending.current = { of, ...cost }
   }
 
   async function act(answer: Answer, turns: Turn[]) {
@@ -118,6 +188,10 @@ export default function Chat() {
             ? "I can't read your balance right now."
             : `You have ${dollars(balanceUsd)}, held as USDC.`,
       })
+      return
+    }
+    if (answer.kind === 'pay') {
+      await choose({ pay: answer.pay, people: answer.people })
       return
     }
     if (answer.kind === 'race') {
@@ -195,7 +269,9 @@ export default function Chat() {
             item={item}
             latest={i === items.length - 1}
             onPick={pick}
+            sounds={sounds}
             onDone={() => {
+              sounds.sent()
               replace(i, (now) => (now.kind === 'swap' ? { ...now, done: true } : now))
               // Home reads it again anyway, so a failure here needs no words.
               refreshAccount().catch(() => undefined)
@@ -276,12 +352,14 @@ export default function Chat() {
 function ThreadItem({
   item,
   latest,
+  sounds,
   onPick,
   onDone,
   onDrop,
 }: {
   item: Item
   latest: boolean
+  sounds: SendSounds
   onPick: (entry: Entry, raceId: string | undefined) => void
   onDone: () => void
   onDrop: () => void
@@ -299,6 +377,27 @@ function ThreadItem({
     // Only the newest race can be acted on: an older price is no longer real.
     return <Race race={item.race} open={latest} onPick={(entry) => onPick(entry, item.race.id)} />
   }
+  if (item.kind === 'pay') {
+    const { asset, amount, pending } = item
+    return (
+      <PayCard
+        pending={pending}
+        note={item.note}
+        onPick={({ place }) => openPlace(place, asset, amount)}
+        onOther={() =>
+          router.push({
+            pathname: pending.pay.into === 'bank' ? '/off-ramp' : '/send',
+            params: {
+              ...(pending.pay.into === 'bank' ? {} : { asset }),
+              ...(amount === undefined || (pending.pay.into === 'bank' && asset !== 'USDC')
+                ? {}
+                : { amount }),
+            },
+          })
+        }
+      />
+    )
+  }
   return (
     <View style={[styles.card, { backgroundColor: theme.background, borderColor: theme.border }]}>
       {item.kind === 'swap' ? (
@@ -311,6 +410,7 @@ function ThreadItem({
             <Approve
               spend={{ action: 'swap', quote: item.quote, slippageBps: SLIPPAGE_BPS }}
               raceId={item.raceId}
+              sounds={sounds}
               onDone={onDone}
               onEdit={onDrop}
             />
