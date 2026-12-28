@@ -11,7 +11,10 @@ import { createSpend } from './money/spend'
 import { currentSample, PREVIEW, previewDevice } from './preview'
 import { sampleFetch, sampleQuote } from './preview/account'
 
-const network = process.env.EXPO_PUBLIC_STELLAR_NETWORK
+/** Without Expo's generated types, which CI doesn't have, these settings have no type. */
+const setting = (value: unknown) => (typeof value === 'string' ? value : undefined)
+
+const network = setting(process.env.EXPO_PUBLIC_STELLAR_NETWORK)
 // The backend's default is testnet, where a real deposit would be lost.
 if (!__DEV__ && network !== 'testnet' && network !== 'mainnet') {
   throw new Error('This build needs EXPO_PUBLIC_STELLAR_NETWORK set to testnet or mainnet.')
@@ -23,7 +26,7 @@ export const NETWORK_NAME = network === 'mainnet' ? 'Stellar' : 'Stellar testnet
 /** Whether payments are on the network with real money, for links to the explorer. */
 export const REAL_MONEY = network === 'mainnet'
 
-const baseUrl = process.env.EXPO_PUBLIC_API_URL ?? 'https://app.runintent.xyz/api'
+const baseUrl = setting(process.env.EXPO_PUBLIC_API_URL) ?? 'https://app.runintent.xyz/api'
 
 /** About what a Stellar payment takes, signature check included. */
 const SAMPLE_SENDING_MS = 2600
