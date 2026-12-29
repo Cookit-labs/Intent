@@ -2,6 +2,8 @@
   "expo": {
     "name": "Intent",
     "slug": "intent",
+    "owner": "intent-team",
+    "extra": { "eas": { "projectId": "a0a32891-161f-46ad-91ab-f501c4ce99e4" } },
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",

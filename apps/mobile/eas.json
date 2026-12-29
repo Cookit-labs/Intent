@@ -10,9 +10,12 @@
     },
     "preview": {
       "env": {
-        "EXPO_PUBLIC_STELLAR_NETWORK": "testnet"
+        "EXPO_PUBLIC_STELLAR_NETWORK": "testnet",
+        "EXPO_PUBLIC_API_URL": "https://intent-testnet.vercel.app/api",
+        "EXPO_PUBLIC_PASSKEY_RP_ID": "intent-testnet.vercel.app"
       },
       "android": {
+        "credentialsSource": "local",
         "distribution": "internal",
         "buildType": "apk"
       },
