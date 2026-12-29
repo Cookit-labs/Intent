@@ -1,5 +1,6 @@
 import type { Api } from './api'
 import { Problem } from './errors'
+import type { EmailProof, KeyChange, RecoveryProof } from './recovery'
 import type { AccountSummary, Assertion, Registration, Session, SessionStore } from './types'
 
 export interface PasskeyDevice {
@@ -35,6 +36,14 @@ export interface Flow {
   /** Reads the balance and the recovery devices again. */
   refreshAccount: () => Promise<Session>
   addRecovery: () => Promise<Session>
+  sendRecoveryCode: (email?: string) => Promise<string>
+  addRecoveryEmail: (proof: EmailProof) => Promise<Session>
+  /** Finds the account of a lost phone with the main passkey, and reads its recovery keys. */
+  findAccount: () => Promise<Session>
+  /** Asks for this phone to take the lost one's place. It can look but not pay until the wait ends. */
+  startRecovery: (proof: RecoveryProof) => Promise<Session>
+  cancelRecovery: () => Promise<Session>
+  finishRecovery: () => Promise<Session>
   remindLater: () => Promise<Session>
   signOut: () => Promise<void>
   /** Closes the account for good. Asks for the passkey, and signs out once the backend agrees. */
@@ -56,6 +65,9 @@ export function createFlow({
   // connection doesn't leave a second Intent passkey in the person's keychain.
   let main: { credential: Registration; registered: boolean } | undefined
   let recovery: Registration | undefined
+  // A change to the keys that is ready to approve. A code works once, so "Try again" after closing
+  // the passkey must not ask for it to be checked again.
+  let change: { name: string; built: Awaited<ReturnType<Api['buildRecovery']>> } | undefined
 
   async function open(credentialId?: string, start?: Partial<Session>): Promise<Session> {
     const assertion = await passkey.sign(await api.challenge(), credentialId)
@@ -76,6 +88,50 @@ export function createFlow({
     const next = { ...session, ...change }
     await store.save(next)
     return next
+  }
+
+  async function refresh(): Promise<Session> {
+    const summary: AccountSummary = await api.me()
+    const address = summary.accounts.find(({ chain }) => chain === 'stellar')?.address
+    return patch({
+      addresses: Object.fromEntries(summary.accounts.map(({ chain, address: on }) => [chain, on])),
+      recovery: summary.recovery ?? null,
+      ...(address === undefined ? {} : { address }),
+      ...(summary.balanceUsd === undefined ? {} : { balanceUsd: summary.balanceUsd }),
+      ...(summary.recoveryDevices === undefined
+        ? {}
+        : { recoveryAdded: summary.recoveryDevices > 0 }),
+      ...(summary.recoveryKeys === undefined
+        ? {}
+        : {
+            recoveryKeys: summary.recoveryKeys,
+            recoveryAdded: summary.recoveryKeys.length > 0,
+          }),
+    })
+  }
+
+  /** Has the main passkey approve a change to the account's keys, then reads the account again. */
+  async function approve(name: string, prepare: () => Promise<KeyChange>): Promise<Session> {
+    await passkey.ensureReady()
+    const session = await store.load()
+    if (session === undefined) throw new Problem('signed-out')
+    if (change?.name !== name) {
+      change = { name, built: await api.buildRecovery(await prepare()) }
+    }
+    const { built } = change
+    if (built !== undefined) {
+      const signed = await passkey.sign(built.payload, session.credentialId)
+      try {
+        await api.submit(built.envelope, signed)
+      } catch (e) {
+        if (e instanceof Problem && (e.kind === 'rejected' || e.kind === 'refused')) {
+          change = undefined
+        }
+        throw e
+      }
+    }
+    change = undefined
+    return refresh()
   }
 
   return {
@@ -107,20 +163,35 @@ export function createFlow({
       return open()
     },
 
-    async refreshAccount(): Promise<Session> {
-      const summary: AccountSummary = await api.me()
-      const address = summary.accounts.find(({ chain }) => chain === 'stellar')?.address
-      return patch({
-        addresses: Object.fromEntries(
-          summary.accounts.map(({ chain, address: on }) => [chain, on])
-        ),
-        ...(address === undefined ? {} : { address }),
-        ...(summary.balanceUsd === undefined ? {} : { balanceUsd: summary.balanceUsd }),
-        ...(summary.recoveryDevices === undefined
-          ? {}
-          : { recoveryAdded: summary.recoveryDevices > 0 }),
-      })
+    refreshAccount: refresh,
+
+    sendRecoveryCode: (email) => api.sendRecoveryCode(email),
+
+    addRecoveryEmail: (proof) =>
+      approve(`add:${proof.codeId}:${proof.code}`, () =>
+        Promise.resolve({ action: 'add_signer', role: 'recovery', email: proof })
+      ),
+
+    async findAccount(): Promise<Session> {
+      await passkey.ensureReady()
+      await open()
+      return refresh()
     },
+
+    startRecovery: (proof) =>
+      'deviceId' in proof
+        ? approve(`start:${proof.deviceId}`, async () => ({
+            action: 'start_recovery',
+            replaces: 'phone',
+            credential: await passkey.sign(await api.challenge(), proof.deviceId),
+          }))
+        : approve(`start:${proof.codeId}:${proof.code}`, () =>
+            Promise.resolve({ action: 'start_recovery', replaces: 'phone', email: proof })
+          ),
+
+    cancelRecovery: () => approve('cancel', () => Promise.resolve({ action: 'cancel_recovery' })),
+
+    finishRecovery: () => approve('finish', () => Promise.resolve({ action: 'finish_recovery' })),
 
     async addRecovery(): Promise<Session> {
       await passkey.ensureReady()
@@ -152,6 +223,7 @@ export function createFlow({
       await api.deleteAccount(await passkey.sign(await api.challenge(), session.credentialId))
       main = undefined
       recovery = undefined
+      change = undefined
       await store.clear()
     },
 
@@ -159,6 +231,7 @@ export function createFlow({
       const session = await store.load()
       main = undefined
       recovery = undefined
+      change = undefined
       await store.clear()
       // Signing out works with no network; the token then simply runs out.
       if (session !== undefined) await api.revoke(session.refreshToken).catch(() => undefined)

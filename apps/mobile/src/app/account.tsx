@@ -44,6 +44,7 @@ export default function Account() {
   const [copied, setCopied] = useState(false)
   const address = session?.address
   const protectedToo = session?.recoveryAdded === true
+  const keys = session?.recoveryKeys ?? []
 
   useEffect(() => {
     if (!copied) return
@@ -88,8 +89,12 @@ export default function Account() {
             <Key picture={phone} title="This phone" detail="Your passkey" />
             <Key
               picture={spare}
-              title="Second device"
-              detail={protectedToo ? 'Added' : 'Not added yet'}
+              title="Recovery"
+              detail={
+                keys.length > 1
+                  ? `${keys.length} ways back in`
+                  : (keys[0]?.label ?? (protectedToo ? 'Added' : 'Not added yet'))
+              }
               warn={!protectedToo}
               onPress={() => router.push('/recovery')}
             />

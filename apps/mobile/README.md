@@ -33,6 +33,8 @@ npx eas-cli@latest build --profile preview --platform ios --auto-submit
 In development, leave it out for the backend's default. Other builds don't start without it, and `eas.json` sets
 it for each profile. `EXPO_PUBLIC_API_URL` points the app at another backend. It defaults to
 `https://app.runintent.xyz/api`.
+`EXPO_PUBLIC_PASSKEY_RP_ID` is the domain its passkeys belong to, `runintent.xyz` unless set. For another
+domain on iOS, also change `associatedDomains` in `app.json`.
 
 ## Passkeys and the domain
 

@@ -58,6 +58,16 @@ export default function Welcome() {
         busy={busy}
         onPress={() => run(signIn)}
       />
+      <Pressable
+        accessibilityRole="button"
+        disabled={busy}
+        onPress={() => router.push('/lost-phone')}
+        style={{ alignSelf: 'center', minHeight: 44, justifyContent: 'center' }}
+      >
+        <Text weight={500} color="#c3c4ca" style={{ fontSize: 15 }}>
+          Lost your phone?
+        </Text>
+      </Pressable>
     </Scene>
   )
 }

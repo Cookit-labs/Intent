@@ -24,6 +24,23 @@ export interface Tokens {
   refreshToken: string
 }
 
+/** Something that can help the person back in, but can't pay. */
+export interface RecoveryKey {
+  kind: 'email' | 'device'
+  /** Enough to recognise it by, such as an address with most of it hidden. */
+  label: string
+  /** The passkey on another device. */
+  id?: string
+}
+
+/** A new phone taking the place of a lost one. */
+export interface PhoneRecovery {
+  /** When the wait is over, in Unix milliseconds. */
+  readyAt: number
+  /** Whether this is the new phone. On any other, it may be someone else's. */
+  here: boolean
+}
+
 /** What stays on the phone between launches, in the keychain or keystore. */
 export interface Session extends Tokens {
   /** The passkey this phone signs with. */
@@ -35,6 +52,8 @@ export interface Session extends Tokens {
   /** The last balance the backend gave, in dollars. Absent until it has given one. */
   balanceUsd?: string
   recoveryAdded?: boolean
+  recoveryKeys?: RecoveryKey[]
+  recovery?: PhoneRecovery | null
   /** When to ask about a recovery device again, in Unix milliseconds. */
   remindAt?: number
 }
@@ -50,4 +69,6 @@ export interface AccountSummary {
   balanceUsd?: string
   /** How many recovery passkeys the account has. */
   recoveryDevices?: number
+  recoveryKeys?: RecoveryKey[]
+  recovery?: PhoneRecovery | null
 }

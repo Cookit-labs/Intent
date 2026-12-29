@@ -55,6 +55,13 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       signIn: () => keep(flow.signIn()),
       refreshAccount: () => keep(flow.refreshAccount()),
       addRecovery: () => keep(flow.addRecovery()),
+      sendRecoveryCode: (email) => flow.sendRecoveryCode(email),
+      addRecoveryEmail: (proof) => keep(flow.addRecoveryEmail(proof)),
+      // Not kept: that would leave the lost phone's screens for Home before the wait has started.
+      findAccount: () => flow.findAccount(),
+      startRecovery: (proof) => keep(flow.startRecovery(proof)),
+      cancelRecovery: () => keep(flow.cancelRecovery()),
+      finishRecovery: () => keep(flow.finishRecovery()),
       remindLater: () => keep(flow.remindLater()),
       deleteAccount: async () => {
         await flow.deleteAccount()

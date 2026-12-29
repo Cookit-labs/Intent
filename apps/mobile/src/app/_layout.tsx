@@ -65,10 +65,13 @@ function Screens() {
         <Stack.Screen name="index" options={DARK} />
         <Stack.Screen name="demo" />
         <Stack.Screen name="create" options={DARK} />
+        <Stack.Screen name="lost-phone" options={DARK} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" options={DARK} />
-        <Stack.Screen name="recovery" />
+        <Stack.Screen name="recovery" options={DARK} />
+        <Stack.Screen name="recovery-email" options={DARK} />
+        <Stack.Screen name="recovering" options={DARK} />
         <Stack.Screen name="receive" />
         <Stack.Screen name="account" />
         <Stack.Screen name="delete-account" options={DARK} />

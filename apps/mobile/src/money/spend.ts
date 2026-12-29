@@ -34,6 +34,11 @@ export function createSpend(
       await passkey.ensureReady()
       const session = await store.load()
       if (session === undefined) throw new Problem('signed-out')
+      if (session.recovery?.here === true) {
+        throw new Problem('refused', {
+          message: "This phone can't pay until its wait is over. Nothing was sent.",
+        })
+      }
       const built = await api.build(spend)
       signed = {
         envelope: built.envelope,

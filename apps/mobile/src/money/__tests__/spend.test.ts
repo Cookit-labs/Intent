@@ -3,11 +3,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { memoryStore } from '../../account/__tests__/memory-store'
 import { Problem } from '../../account/errors'
 import type { PasskeyDevice } from '../../account/flow'
+import type { Session } from '../../account/types'
 import { createSpend } from '../spend'
 
 const SPEND = { action: 'transfer', asset: 'USDC', amount: '5', to: 'G' } as const
 
-function setup() {
+function setup(session: Partial<Session> = {}) {
   const build = vi.fn(() => Promise.resolve({ envelope: 'e', payload: 'p' }))
   const submit = vi.fn((..._sent: unknown[]) => Promise.resolve({ hash: 'h' }))
   const sign = vi.fn((_payload: string, _credential?: string) =>
@@ -17,7 +18,12 @@ function setup() {
     })
   )
   const passkey = { ensureReady: () => Promise.resolve(), sign } as unknown as PasskeyDevice
-  const store = memoryStore({ accessToken: 'a', refreshToken: 'r', credentialId: 'main' })
+  const store = memoryStore({
+    accessToken: 'a',
+    refreshToken: 'r',
+    credentialId: 'main',
+    ...session,
+  })
   return {
     build,
     submit,
@@ -27,6 +33,13 @@ function setup() {
 }
 
 describe('spend', () => {
+  it('is refused on a phone that is still waiting to take over the account', async () => {
+    const { build, pay } = setup({ recovery: { readyAt: 5, here: true } })
+    await expect(pay()).rejects.toMatchObject({ kind: 'refused' })
+    expect(build).not.toHaveBeenCalled()
+    await expect(setup({ recovery: { readyAt: 5, here: false } }).pay()).resolves.toBeDefined()
+  })
+
   it('builds, signs exactly what was built with this phone, then submits', async () => {
     const { build, sign, submit, pay } = setup()
     await expect(pay()).resolves.toEqual({ hash: 'h' })

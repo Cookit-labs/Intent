@@ -1,3 +1,4 @@
+import { checkDone, reasonIn } from '../account/answers'
 import type { Call, CallInit } from '../account/api'
 import { Problem } from '../account/errors'
 import type { Assertion } from '../account/types'
@@ -116,23 +117,6 @@ export interface MoneyApi {
   compete(body: unknown, signal: AbortSignal): Promise<Response>
 }
 
-/** The submit answers that don't say whether the payment went through. */
-const NO_VERDICT = ['unconfirmed', 'network_error']
-
-/** The backend's sentence for a person, if it gave one. A bare code like `no_route` is not one. */
-export function reasonIn(body: unknown): string | undefined {
-  if (typeof body !== 'object' || body === null) return undefined
-  const { message, error } = body as { message?: unknown; error?: unknown }
-  const text = [message, error].find((t) => typeof t === 'string' && t.trim().includes(' '))
-  if (typeof text !== 'string') return undefined
-  const said = text
-    .trim()
-    .replace(/cash(?:ing)?[ -]?out/gi, (match) => (/^C/.test(match) ? 'Off-ramp' : 'off-ramp'))
-  // A name or address at the start stays as it was typed.
-  const sentence = /^[a-z]+ /.test(said) ? said.charAt(0).toUpperCase() + said.slice(1) : said
-  return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`
-}
-
 export function createMoneyApi(call: Call): MoneyApi {
   async function json<T>(path: string, keys: (keyof T & string)[], init?: CallInit): Promise<T> {
     const response = await call(path, init)
@@ -163,11 +147,7 @@ export function createMoneyApi(call: Call): MoneyApi {
           ...(raceId === undefined ? {} : { headers: { 'x-intent-race': raceId } }),
         }
       )
-      if (body.ok === false) {
-        if (NO_VERDICT.includes(body.reason ?? '')) throw new Problem('unsure')
-        const message = reasonIn(body)
-        throw new Problem('refused', message === undefined ? {} : { message })
-      }
+      checkDone(body)
       return body.hash === undefined ? {} : { hash: body.hash }
     },
 

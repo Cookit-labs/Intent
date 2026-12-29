@@ -9,6 +9,7 @@ export type ProblemKind =
   | 'no-provider'
   | 'same-device'
   | 'unsupported'
+  | 'wrong-code'
   | 'rejected'
   | 'signed-out'
   | 'refused'
@@ -30,6 +31,7 @@ export const PROBLEM_TEXT: Record<ProblemKind, string> = {
   'same-device': 'That device already has your passkey. Choose a different one.',
   unsupported: 'This phone is too old for passkeys. Intent needs iOS 16 or Android 9, or newer.',
   rejected: "We couldn't confirm your passkey. Please try again.",
+  'wrong-code': "That code isn't right, or it ran out. Check it, or ask for a new one.",
   'signed-out': 'You were signed out. Please sign in again.',
   // Replaced by the backend's own reason, when it gives one.
   refused: "Intent couldn't do that. Nothing was sent.",

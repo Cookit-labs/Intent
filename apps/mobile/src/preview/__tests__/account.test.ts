@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { memoryStore } from '../../account/__tests__/memory-store'
 import { createApi } from '../../account/api'
 import { createFlow } from '../../account/flow'
+import { waitLeft } from '../../account/recovery'
 import { createMoneyApi } from '../../money/api'
 import { sampleAssertion, sampleFetch, sampleRegistration, type Sample } from '../account'
 
@@ -35,6 +36,28 @@ describe('sample account', () => {
     expect(await money.races('a')).toHaveLength(1)
     expect(await money.assets()).toEqual(['XLM'])
     expect(await flow.addRecovery()).toMatchObject({ recoveryAdded: true })
+  })
+
+  it('adds an email, loses the phone, waits, and gets back in', async () => {
+    const { flow, money } = setup('funded')
+    await flow.createAccount()
+    const codeId = await flow.sendRecoveryCode('ada@example.com')
+    await expect(flow.addRecoveryEmail({ codeId, code: '12' })).rejects.toMatchObject({
+      kind: 'wrong-code',
+    })
+    expect(await flow.addRecoveryEmail({ codeId, code: '123456' })).toMatchObject({
+      recoveryAdded: true,
+      recoveryKeys: [{ kind: 'email', label: 'a***@example.com' }],
+    })
+    await flow.signOut()
+
+    await flow.findAccount()
+    const again = await flow.sendRecoveryCode()
+    const waiting = await flow.startRecovery({ codeId: again, code: '123456' })
+    expect(waiting.recovery?.here).toBe(true)
+    expect(waitLeft(waiting.recovery?.readyAt ?? 0, Date.now())).toBe('48 hours')
+    expect(await money.orders()).toHaveLength(1)
+    expect((await flow.finishRecovery()).recovery).toBeNull()
   })
 
   it('can be deleted, and starts over after', async () => {

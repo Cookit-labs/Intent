@@ -31,6 +31,8 @@ function setup(session?: Session) {
     buildAddRecovery: vi.fn<Api['buildAddRecovery']>(() =>
       Promise.resolve({ envelope: 'envelope', payload: 'payload' })
     ),
+    sendRecoveryCode: vi.fn<Api['sendRecoveryCode']>(() => Promise.resolve('code')),
+    buildRecovery: vi.fn<Api['buildRecovery']>(() => Promise.resolve(undefined)),
     submit: vi.fn<Api['submit']>(() => Promise.resolve()),
     deleteAccount: vi.fn<Api['deleteAccount']>(() => Promise.resolve()),
   }

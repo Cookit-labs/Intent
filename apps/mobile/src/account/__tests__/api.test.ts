@@ -138,3 +138,48 @@ describe('api', () => {
     expect(send).not.toHaveBeenCalled()
   })
 })
+
+describe('recovery', () => {
+  const change = { action: 'cancel_recovery' } as const
+
+  it('asks for a code by email, or for the address already saved', async () => {
+    const { api, calls } = setup(() => Response.json({ codeId: 'c1' }))
+    expect(await api.sendRecoveryCode('ada@example.com')).toBe('c1')
+    await api.sendRecoveryCode()
+    expect(calls.map(({ path, body }) => [path, body])).toEqual([
+      ['/recovery/email/code', { email: 'ada@example.com' }],
+      ['/recovery/email/code', {}],
+    ])
+  })
+
+  it('tells a wrong code from a backend that is down', async () => {
+    const wrong = setup(() => Response.json({}, { status: 403 }))
+    await expect(wrong.api.buildRecovery(change)).rejects.toMatchObject({ kind: 'wrong-code' })
+    const missing = setup(() => new Response('', { status: 404 }))
+    await expect(missing.api.buildRecovery(change)).rejects.toMatchObject({ kind: 'backend-down' })
+  })
+})
+
+describe('what the account server says no to', () => {
+  const message = 'Move your money out first.'
+
+  it('passes on why the account cannot be deleted', async () => {
+    const { api } = setup(() => Response.json({ error: 'not_empty', message }, { status: 409 }))
+    await expect(api.deleteAccount(ASSERTION)).rejects.toMatchObject({ kind: 'refused', message })
+  })
+
+  it('passes on why a key change is not open', async () => {
+    const { api } = setup(() => Response.json({ error: 'not_open', message }, { status: 400 }))
+    const refused = { kind: 'refused', message }
+    await expect(api.buildRecovery({ action: 'cancel_recovery' })).rejects.toMatchObject(refused)
+    await expect(api.buildAddRecovery(REGISTRATION)).rejects.toMatchObject(refused)
+  })
+
+  it.each([
+    ['failed', 'refused'],
+    ['unconfirmed', 'unsure'],
+  ])('does not take a %s key change for a done one', async (reason, kind) => {
+    const { api } = setup(() => Response.json({ ok: false, reason, message }))
+    await expect(api.submit('e', ASSERTION)).rejects.toMatchObject({ kind })
+  })
+})

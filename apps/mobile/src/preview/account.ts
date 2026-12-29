@@ -1,4 +1,5 @@
-import type { Assertion, Registration } from '../account/types'
+import { isEmail, RECOVERY_WAIT_MS, type KeyChange } from '../account/recovery'
+import type { Assertion, PhoneRecovery, RecoveryKey, Registration } from '../account/types'
 import { fromUnits, toUnits } from '../money/amount'
 import type { Order, OrderRequest, Quote, Race, Spend } from '../money/api'
 import { BANKS } from '../money/banks'
@@ -106,7 +107,31 @@ interface Book {
   moved: bigint
   orders: (Order & { paidAt?: number })[]
   races: Race[]
+  /** The account's recovery emails, and the last address a code was asked for. */
+  emails: RecoveryKey[]
+  asked: string
+  recovery: PhoneRecovery | null
 }
+
+const emptyBook = (): Book => ({
+  moved: 0n,
+  orders: [],
+  races: [],
+  emails: [],
+  asked: '',
+  recovery: null,
+})
+
+/** What the sample's second device shows up as. */
+const DEVICE: RecoveryKey = { kind: 'device', label: 'Another device', id: 'sample-recovery' }
+
+const hide = (email: string) => email.trim().replace(/^(.)[^@]*/, '$1***')
+
+const isKeyChange = (change: { action?: unknown }): change is KeyChange =>
+  /^add_signer$|_recovery$/.test(String(change.action))
+
+/** No email goes out here, so any six digits are right. */
+const isWrong = (change: KeyChange) => 'email' in change && !/^\d{6}$/.test(change.email.code)
 
 const now = ({ paidAt, ...order }: Book['orders'][number]): Order => ({
   ...order,
@@ -135,24 +160,42 @@ function answer(
     case '/accounts/delete':
     case '/accounts':
       return [200, {}]
-    case '/accounts/me':
+    case '/recovery/email/code': {
+      const { email } = JSON.parse(body) as { email?: string }
+      if (email !== undefined && !isEmail(email)) return [400, {}]
+      if (email !== undefined) book.asked = email
+      return [200, { codeId: 'sample' }]
+    }
+    case '/accounts/me': {
+      const recoveryKeys = [...book.emails, ...(sample === 'protected' ? [DEVICE] : [])]
       return [
         200,
         {
           accounts: CHAINS.map(({ id }) => ({ chain: id, address: ADDRESS })),
           balanceUsd: sample === 'new' ? '0.00' : fromUnits(FUNDS + book.moved),
-          recoveryDevices: sample === 'protected' ? 1 : 0,
+          recoveryDevices: recoveryKeys.length,
+          recoveryKeys,
+          recovery: book.recovery,
         },
       ]
-    case '/accounts/build':
-      // 409: the account already has this recovery device.
-      if (body.includes('"add_signer"')) return [409, {}]
+    }
+    case '/accounts/build': {
+      const change = JSON.parse(body) as { action?: unknown }
+      if (isKeyChange(change)) {
+        // 409: the account already has this recovery device.
+        if (change.action === 'add_signer' && 'credential' in change) return [409, {}]
+        return isWrong(change) ? [403, {}] : [200, { envelope: body, payload: 'sample' }]
+      }
       // Payments are played out, so they can be seen. The empty account shows one being refused.
       if (sample !== 'new') return [200, { envelope: body, payload: 'sample' }]
       break
-    case '/accounts/submit':
-      if (sample !== 'new') return [200, {}]
+    }
+    case '/accounts/submit': {
+      const { envelope } = JSON.parse(body) as { envelope: string }
+      if (sample !== 'new' || /"action":"(add_signer|\w+_recovery)"/.test(envelope))
+        return [200, {}]
       break
+    }
     case '/send/resolve':
       return [200, { address: (JSON.parse(body) as { recipient: string }).recipient }]
     case '/naira/banks':
@@ -260,7 +303,18 @@ const sampleHash = () =>
 /** Writes a payment down under its hash. `submitted` holds what `/accounts/build` handed out. */
 function settle(submitted: string, book: Book, hash: string) {
   const { envelope } = JSON.parse(submitted) as { envelope: string }
-  const spend = JSON.parse(envelope) as Spend
+  const spend = JSON.parse(envelope) as Spend | KeyChange
+  if (isKeyChange(spend)) {
+    if (spend.action === 'add_signer') {
+      book.emails.push({ kind: 'email', label: hide(book.asked) })
+    } else {
+      book.recovery =
+        spend.action === 'start_recovery'
+          ? { readyAt: Date.now() + RECOVERY_WAIT_MS, here: true }
+          : null
+    }
+    return
+  }
   if (spend.action === 'transfer') {
     if (spend.asset === 'USDC') book.moved -= toUnits(feeOn(spend.amount).total)
     return
@@ -293,12 +347,12 @@ function settle(submitted: string, book: Book, hash: string) {
  * `sendingMs`, as a real one would.
  */
 export function sampleFetch(baseUrl: string, sample: () => Sample, sendingMs = 0): typeof fetch {
-  const book: Book = { moved: 0n, orders: [], races: [] }
+  const book = emptyBook()
   return async (url, init) => {
     const path = String(url).slice(baseUrl.length)
     const body = typeof init?.body === 'string' ? init.body : ''
     const [status, json] = answer(path, body, sample(), book)
-    if (path === '/accounts/delete') Object.assign(book, { moved: 0n, orders: [], races: [] })
+    if (path === '/accounts/delete') Object.assign(book, emptyBook())
     if (path === '/accounts/submit' && status === 200) {
       const hash = sampleHash()
       Object.assign(json, { hash })

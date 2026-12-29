@@ -10,7 +10,7 @@ import { homeState } from '../../account/home-state'
 import { money } from '../../backend'
 import { Hero, OVERLAP } from '../../home/Hero'
 import { Markets } from '../../home/Markets'
-import { Protect } from '../../home/Protect'
+import { Protect, TakeOver } from '../../home/Protect'
 import { Stocks } from '../../home/Stocks'
 import { useMarket } from '../../home/useMarket'
 import { loadActivity, type ActivityItem } from '../../money/activity'
@@ -102,7 +102,11 @@ export default function Home() {
 
         <View style={[styles.page, { backgroundColor: theme.background }]}>
           <Ask />
-          {state === 'unprotected' ? <Protect /> : null}
+          {session?.recovery ? (
+            <TakeOver recovery={session.recovery} />
+          ) : state === 'unprotected' ? (
+            <Protect />
+          ) : null}
 
           <Section title="Stocks">
             <Stocks market={market} reload={reload} />
