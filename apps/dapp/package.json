@@ -23,6 +23,7 @@
     "@dicebear/pixel-art": "9.2.2",
     "@hookform/resolvers": "^3.9.0",
     "@hot-labs/near-connect": "^0.12.0",
+    "@intent/accounts": "workspace:*",
     "@intent/config": "workspace:*",
     "@intent/sdk": "workspace:*",
     "@intent/types": "workspace:*",
@@ -62,6 +63,7 @@
     "zustand": "^4.5.4"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.3.14",
     "@intent/eslint-config": "workspace:*",
     "@intent/tsconfig": "workspace:*",
     "@playwright/test": "^1.63.0",

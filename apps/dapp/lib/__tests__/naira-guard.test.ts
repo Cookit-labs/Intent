@@ -4,7 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { WALLET_HEADER } from '../wallet-header'
 
 const session = { current: undefined as { email: string } | undefined }
-vi.mock('../server/session', () => ({ readSessionFromRequest: () => session.current }))
+vi.mock('../server/session', () => ({
+  readSessionFromRequest: () => session.current,
+  readAccessFromRequest: () => undefined,
+}))
 vi.mock('../linq/client', () => ({ createLinqClient: () => ({ configured: true }) }))
 vi.mock('@intent/config', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@intent/config')>()

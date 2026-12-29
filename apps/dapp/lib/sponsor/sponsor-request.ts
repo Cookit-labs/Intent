@@ -1,7 +1,7 @@
 import { activeNetwork, isMultiNetwork } from '@intent/config'
 
 import { gateEnabled } from '../server/access-gate'
-import { readSessionFromRequest } from '../server/session'
+import { readAccessFromRequest, readSessionFromRequest } from '../server/session'
 import {
   sponsorForSubmission,
   type SponsoredSubmission,
@@ -50,6 +50,7 @@ export function lacksSession(
 ): boolean {
   return (
     gateEnabled(env, isMultiNetwork() ? activeNetwork() : undefined) &&
-    readSessionFromRequest(request) === undefined
+    readSessionFromRequest(request) === undefined &&
+    readAccessFromRequest(request) === undefined
   )
 }

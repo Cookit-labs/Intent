@@ -4,7 +4,13 @@ const { withSentryConfig } = require('@sentry/nextjs/config')
 /** @type {import('next').NextConfig} */
 const config = {
   distDir: process.env.NEXT_DIST_DIR ?? '.next',
-  transpilePackages: ['@intent/ui', '@intent/types', '@intent/config', '@intent/sdk'],
+  transpilePackages: [
+    '@intent/ui',
+    '@intent/types',
+    '@intent/config',
+    '@intent/sdk',
+    '@intent/accounts',
+  ],
   // The monorepo root, stated rather than inferred: a stray lockfile higher up
   // the disk was otherwise taken for it.
   outputFileTracingRoot: path.join(__dirname, '../..'),

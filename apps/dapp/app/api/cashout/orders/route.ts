@@ -320,9 +320,7 @@ export async function POST(request: Request): Promise<Response> {
     accountIdentifier: input.accountIdentifier,
     accountName,
     reference: input.idempotencyKey,
-    customer: guard.email.startsWith('wallet:')
-      ? { externalId: guard.email }
-      : { email: guard.email },
+    customer: guard.email.includes('@') ? { email: guard.email } : { externalId: guard.email },
   })
   if (!made.ok) {
     if (made.code === 'duplicate') {
