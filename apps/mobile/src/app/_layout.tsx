@@ -78,6 +78,7 @@ function Screens() {
         <Stack.Screen name="people" />
         <Stack.Screen name="send" />
         <Stack.Screen name="swap" />
+        <Stack.Screen name="sweep" options={DARK} />
         <Stack.Screen name="off-ramp" />
         <Stack.Screen name="bills" />
         <Stack.Screen name="airtime" />

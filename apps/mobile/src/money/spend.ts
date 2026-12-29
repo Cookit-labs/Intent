@@ -6,6 +6,8 @@ import type { MoneyApi, Spend } from './api'
 
 export interface Receipt {
   hash?: string
+  /** What to follow small coins by, on their way to becoming XLM. */
+  sweepId?: string
 }
 
 /**

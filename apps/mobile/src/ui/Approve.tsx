@@ -23,14 +23,15 @@ interface Props {
   raceId?: string | undefined
   disabled?: boolean
   onDone: (receipt: Receipt) => void
-  onEdit: () => void
+  /** Goes back to change it. Leave out when it can be changed on the same screen. */
+  onEdit?: () => void
   /** The payment was sent and nobody knows yet whether it went through. */
   onUnsure?: () => void
   /** Whether leaving now could lose track of a payment. */
   onHold?: (held: boolean) => void
   sounds: SendSounds
   /** Swipe instead of press. `label` is the amount, such as "50 USDC", and `coin` its code. */
-  swipe?: { label: string; coin: string }
+  swipe?: { label: string; coin: string; verb?: 'send' | 'get' }
 }
 
 /** The one button that moves money. Pressing or swiping it asks for the passkey. */
@@ -107,6 +108,7 @@ export function Approve({
         <SwipeToSend
           label={swipe.label}
           coin={swipe.coin}
+          {...(swipe.verb === undefined ? {} : { verb: swipe.verb })}
           phase={phase}
           disabled={disabled}
           onLand={sounds.land}
@@ -114,7 +116,7 @@ export function Approve({
         />
       )}
       {/* While a payment may have gone through, starting another could pay twice. */}
-      {unsure ? null : (
+      {unsure || onEdit === undefined ? null : (
         <Button kind="secondary" label="Change something" disabled={busy} onPress={onEdit} />
       )}
     </>

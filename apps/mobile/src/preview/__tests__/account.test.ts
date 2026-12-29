@@ -5,6 +5,7 @@ import { createApi } from '../../account/api'
 import { createFlow } from '../../account/flow'
 import { waitLeft } from '../../account/recovery'
 import { createMoneyApi } from '../../money/api'
+import { createSweepApi, gained, movable, settled, SMALL_USD, total } from '../../sweep/sweep'
 import { sampleAssertion, sampleFetch, sampleRegistration, type Sample } from '../account'
 
 function setup(sample: Sample) {
@@ -17,7 +18,11 @@ function setup(sample: Sample) {
     createRecovery: () => Promise.resolve(sampleRegistration('second')),
     sign: () => Promise.resolve(sampleAssertion('main')),
   }
-  return { flow: createFlow({ api, passkey, store }), money: createMoneyApi(api.call) }
+  return {
+    flow: createFlow({ api, passkey, store }),
+    money: createMoneyApi(api.call),
+    sweep: createSweepApi(api.call),
+  }
 }
 
 describe('sample account', () => {
@@ -58,6 +63,31 @@ describe('sample account', () => {
     expect(waitLeft(waiting.recovery?.readyAt ?? 0, Date.now())).toBe('48 hours')
     expect(await money.orders()).toHaveLength(1)
     expect((await flow.finishRecovery()).recovery).toBeNull()
+  })
+
+  it('turns small coins into XLM, once', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const { flow, money, sweep } = setup('funded')
+      await flow.createAccount()
+      const coins = await sweep.coins()
+      expect(coins.every(({ usd }) => Number(usd) < SMALL_USD)).toBe(true)
+      const chosen = movable(coins)
+      expect(chosen.length).toBeLessThan(coins.length)
+      const { envelope } = await money.build({
+        action: 'sweep',
+        coins: chosen.map(({ id, xlm }) => ({ id, leastXlm: xlm })),
+      })
+      const { sweepId = '' } = await money.submit(envelope, sampleAssertion('main'))
+      expect(settled(await sweep.moves(sweepId))).toBe(false)
+      vi.setSystemTime(Date.now() + 60_000)
+      const moves = await sweep.moves(sweepId)
+      expect(settled(moves)).toBe(true)
+      expect(gained(moves)).toBe(total(chosen, new Set(chosen.map(({ id }) => id))).xlm)
+      expect(movable(await sweep.coins())).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('can be deleted, and starts over after', async () => {

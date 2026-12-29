@@ -11,6 +11,7 @@ import { money } from '../../backend'
 import { Hero, OVERLAP } from '../../home/Hero'
 import { Markets } from '../../home/Markets'
 import { Protect, TakeOver } from '../../home/Protect'
+import { SmallCoins } from '../../home/SmallCoins'
 import { Stocks } from '../../home/Stocks'
 import { useMarket } from '../../home/useMarket'
 import { loadActivity, type ActivityItem } from '../../money/activity'
@@ -20,6 +21,7 @@ import { Card } from '../../ui/Card'
 import { Icon, ICONS } from '../../ui/Icon'
 import { Section } from '../../ui/Section'
 import { Text } from '../../ui/Text'
+import { useFlag } from '../../useFlag'
 import { useTask } from '../../useTask'
 
 const RECENT = 3
@@ -69,6 +71,7 @@ export default function Home() {
     }, [refresh])
   )
 
+  const [hidden] = useFlag('balance-hidden')
   const state = homeState(session)
   const failed = account.problem ?? history.problem
   return (
@@ -107,6 +110,7 @@ export default function Home() {
           ) : state === 'unprotected' ? (
             <Protect />
           ) : null}
+          <SmallCoins hidden={hidden === true} />
 
           <Section title="Stocks">
             <Stocks market={market} reload={reload} />

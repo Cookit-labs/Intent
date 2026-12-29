@@ -11,6 +11,7 @@ import type { Pair } from './money/chains'
 import { createSpend } from './money/spend'
 import { currentSample, PREVIEW, previewDevice } from './preview'
 import { sampleFetch, sampleQuote } from './preview/account'
+import { createSweepApi } from './sweep/sweep'
 
 /** Without Expo's generated types, which CI doesn't have, these settings have no type. */
 const setting = (value: unknown) => (typeof value === 'string' ? value : undefined)
@@ -57,6 +58,8 @@ export const api = createApi({
 })
 
 export const money = createMoneyApi(api.call)
+
+export const sweep = createSweepApi(api.call)
 
 /** Goes to the real backend even from the sample account: it only turns sound into text. */
 export const writeOut = (note: VoiceNote) => transcribe(baseUrl, note)

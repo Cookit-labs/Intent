@@ -3,9 +3,10 @@ import type { Assertion, PhoneRecovery, RecoveryKey, Registration } from '../acc
 import { fromUnits, toUnits } from '../money/amount'
 import type { Order, OrderRequest, Quote, Race, Spend } from '../money/api'
 import { BANKS } from '../money/banks'
-import { CHAINS } from '../money/chains'
+import { CHAINS, type ChainId } from '../money/chains'
 import { feeOn } from '../money/fee'
 import type { Person } from '../people/people'
+import type { Move, SmallCoin } from '../sweep/sweep'
 
 /*
  * A made-up account for working on the signed-in screens in Expo Go, which can't make a passkey.
@@ -97,6 +98,30 @@ const holderOf = (number: string) =>
   SAMPLE_PEOPLE.flatMap(({ banks }) => banks).find((bank) => bank.number === number)?.holder ??
   'Ada Okafor'
 
+/** What swapping a little into XLM cost on the day this was written: a cent, and 0.6%. */
+const leftover = (usd: number) => ((usd * 0.994 - 0.0105) / (PRICES.XLM ?? 1)).toFixed(7)
+
+const small = (chain: ChainId, code: string, usd: number, why?: string): SmallCoin => ({
+  id: `${chain}-${code}`,
+  chain,
+  code,
+  amount: fromUnits(toUnits((usd / (PRICES[code] ?? 1)).toFixed(7))),
+  usd: String(usd),
+  xlm: why === undefined ? fromUnits(toUnits(leftover(usd))) : '0',
+  ...(why === undefined ? {} : { why }),
+})
+
+const SMALL_COINS = [
+  small('near', 'NEAR', 0.61),
+  small('sui', 'USDC', 0.52),
+  small('sui', 'SUI', 0.43),
+  small('avalanche', 'USDT', 0.35),
+  small('solana', 'USDC', 0.1),
+  small('monad', 'MON', 0.02, 'Moving it costs more than it is worth'),
+]
+/** How long each coin takes to arrive, one after the other. */
+const COIN_MS = 1800
+
 const RATE = 1496
 /** Long enough to see the naira on its way before it lands. */
 const PAYOUT_MS = 6000
@@ -111,6 +136,9 @@ interface Book {
   emails: RecoveryKey[]
   asked: string
   recovery: PhoneRecovery | null
+  sweep: { id: string; at: number; coins: string[] } | null
+  /** What earlier sweeps took. */
+  swept: string[]
 }
 
 const emptyBook = (): Book => ({
@@ -120,6 +148,8 @@ const emptyBook = (): Book => ({
   emails: [],
   asked: '',
   recovery: null,
+  sweep: null,
+  swept: [],
 })
 
 /** What the sample's second device shows up as. */
@@ -150,7 +180,23 @@ function answer(
   const asked = route.startsWith('/naira/orders/') ? route.slice('/naira/orders/'.length) : ''
   const order = book.orders.find(({ id }) => id === asked)
   if (order !== undefined) return [200, { order: now(order) }]
+  if (route.startsWith('/sweep/') && book.sweep?.id === route.slice('/sweep/'.length)) {
+    const { at, coins } = book.sweep
+    const moves = coins.map((id, i): Move => {
+      if (Date.now() - at < COIN_MS * (i + 1)) return { id, state: 'moving' }
+      const xlm = SMALL_COINS.find((coin) => coin.id === id)?.xlm ?? '0'
+      return { id, state: 'done', xlm }
+    })
+    return [200, { moves }]
+  }
   switch (route) {
+    case '/sweep/coins': {
+      const gone = [...book.swept, ...(book.sweep?.coins ?? [])]
+      return [
+        200,
+        { coins: sample === 'new' ? [] : SMALL_COINS.filter(({ id }) => !gone.includes(id)) },
+      ]
+    }
     case '/auth/passkey/challenge':
       return [200, { challenge: 'sample' }]
     case '/auth/passkey/verify':
@@ -319,6 +365,11 @@ function settle(submitted: string, book: Book, hash: string) {
     if (spend.asset === 'USDC') book.moved -= toUnits(feeOn(spend.amount).total)
     return
   }
+  if (spend.action === 'sweep') {
+    book.swept.push(...(book.sweep?.coins ?? []))
+    book.sweep = { id: hash, at: Date.now(), coins: spend.coins.map(({ id }) => id) }
+    return
+  }
   if (spend.action === 'offramp') {
     const order = book.orders.find(({ id }) => id === spend.orderId)
     if (order === undefined) return
@@ -355,8 +406,8 @@ export function sampleFetch(baseUrl: string, sample: () => Sample, sendingMs = 0
     if (path === '/accounts/delete') Object.assign(book, emptyBook())
     if (path === '/accounts/submit' && status === 200) {
       const hash = sampleHash()
-      Object.assign(json, { hash })
       settle(body, book, hash)
+      Object.assign(json, book.sweep?.id === hash ? { sweepId: hash } : { hash })
       await new Promise((resolve) => setTimeout(resolve, sendingMs))
     }
     return new Response(JSON.stringify(json), { status })

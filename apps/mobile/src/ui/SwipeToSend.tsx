@@ -13,6 +13,8 @@ export type SwipePhase = 'idle' | 'asked' | 'sending' | 'sent'
 interface Props {
   /** The amount, such as "50 USDC". */
   label: string
+  /** In place of "send", such as "get". */
+  verb?: 'send' | 'get'
   /** The code of the coin that spins along the slide. */
   coin: string
   phase: SwipePhase
@@ -49,12 +51,25 @@ const TRAIL = [
   { behind: 0.42, scale: 0.44, opacity: 0.2 },
 ]
 
-const said = { asked: "Confirm it's you", sent: 'Sent' }
-
 /** Spin the coin to the far end to send it. The money then streams along the slide until it is sent. */
-export function SwipeToSend({ label, coin, phase, disabled = false, onLand, onSwipe }: Props) {
+export function SwipeToSend({
+  label,
+  verb = 'send',
+  coin,
+  phase,
+  disabled = false,
+  onLand,
+  onSwipe,
+}: Props) {
   const theme = useTheme()
   const still = useReducedMotion() !== false
+  const sending = `${verb === 'get' ? 'Getting' : 'Sending'} ${label}`
+  const said = {
+    asked: "Confirm it's you",
+    sending,
+    sent: verb === 'get' ? 'On its way' : 'Sent',
+  }
+  const message = phase === 'idle' ? '' : said[phase]
   const [width, setWidth] = useState(0)
   const idle = phase === 'idle'
   const travel = Math.max(0, width - KNOB - GAP * 2)
@@ -130,9 +145,7 @@ export function SwipeToSend({ label, coin, phase, disabled = false, onLand, onSw
       tick.setValue(0)
       return
     }
-    AccessibilityInfo.announceForAccessibility(
-      phase === 'sending' ? `Sending ${label}` : said[phase]
-    )
+    AccessibilityInfo.announceForAccessibility(message)
     // Only the first words fade in. Fading each change would blink.
     if (fresh) words.setValue(0)
     const animations = [
@@ -162,13 +175,12 @@ export function SwipeToSend({ label, coin, phase, disabled = false, onLand, onSw
     () => along.interpolate({ inputRange: [0, 1], outputRange: [0, still ? 0 : 3] }),
     [along, still]
   )
-  const message = phase === 'idle' ? '' : phase === 'sending' ? `Sending ${label}` : said[phase]
 
   return (
     <View
       accessible
       accessibilityRole="button"
-      accessibilityLabel={idle ? `Send ${label}` : message}
+      accessibilityLabel={idle ? `${verb === 'get' ? 'Get' : 'Send'} ${label}` : message}
       accessibilityHint={idle ? 'Asks for your passkey' : undefined}
       accessibilityState={{ busy: !idle && phase !== 'sent', disabled: disabled || !idle }}
       accessibilityActions={[{ name: 'activate' }]}
@@ -208,7 +220,7 @@ export function SwipeToSend({ label, coin, phase, disabled = false, onLand, onSw
           maxFontSizeMultiplier={1.15}
           style={styles.label}
         >
-          {`Swipe to send ${label}`}
+          {`Swipe to ${verb} ${label}`}
         </Text>
         <Chevrons still={still || !idle} />
       </Animated.View>

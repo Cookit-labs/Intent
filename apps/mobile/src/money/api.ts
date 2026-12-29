@@ -3,6 +3,8 @@ import type { Call, CallInit } from '../account/api'
 import { Problem } from '../account/errors'
 import type { Assertion } from '../account/types'
 
+import type { Receipt } from './spend'
+
 /*
  * Every money, chat and history route the app calls, always as the signed-in person.
  *
@@ -14,7 +16,8 @@ import type { Assertion } from '../account/types'
  *   POST /accounts/build   { action: 'transfer', asset, amount, to }
  *                          { action: 'swap', quote, slippageBps }
  *                          { action: 'offramp', orderId }          -> { envelope, payload }
- *   POST /accounts/submit  { envelope, credential }                -> { hash? }
+ *                          { action: 'sweep', coins }, see `src/sweep/sweep.ts`
+ *   POST /accounts/submit  { envelope, credential }                -> { hash?, sweepId? }
  *                          or { ok: false, reason }, where `unconfirmed` and `network_error` mean
  *                          the payment may still go through
  */
@@ -31,6 +34,8 @@ export type Spend =
     }
   | { action: 'swap'; quote: Quote; slippageBps: number }
   | { action: 'offramp'; orderId: string }
+  /** Small coins on any blockchain, each turned into at least that much XLM or left alone. */
+  | { action: 'sweep'; coins: { id: string; leastXlm: string }[] }
 
 export interface Built {
   envelope: string
@@ -100,7 +105,7 @@ export interface Race {
 
 export interface MoneyApi {
   build(spend: Spend): Promise<Built>
-  submit(envelope: string, credential: Assertion, raceId?: string): Promise<{ hash?: string }>
+  submit(envelope: string, credential: Assertion, raceId?: string): Promise<Receipt>
   resolve(recipient: string, asset: string): Promise<Resolved>
   quote(from: string, to: string, amount: string): Promise<Quote>
   /** What can be swapped or sent, XLM first. */
@@ -137,7 +142,7 @@ export function createMoneyApi(call: Call): MoneyApi {
       json<Built>('/accounts/build', ['envelope', 'payload'], { body: spend, timeoutMs: SLOW_MS }),
 
     async submit(envelope, credential, raceId) {
-      const body = await json<{ ok?: boolean; hash?: string; reason?: string }>(
+      const body = await json<{ ok?: boolean; hash?: string; sweepId?: string; reason?: string }>(
         '/accounts/submit',
         [],
         {
@@ -148,7 +153,10 @@ export function createMoneyApi(call: Call): MoneyApi {
         }
       )
       checkDone(body)
-      return body.hash === undefined ? {} : { hash: body.hash }
+      return {
+        ...(body.hash === undefined ? {} : { hash: body.hash }),
+        ...(body.sweepId === undefined ? {} : { sweepId: body.sweepId }),
+      }
     },
 
     resolve: (recipient, asset) =>
