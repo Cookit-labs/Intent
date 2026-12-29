@@ -1,3 +1,5 @@
+import { dollars } from '../money/amount'
+
 import type { Api } from './api'
 import { Problem } from './errors'
 import type { EmailProof, KeyChange, RecoveryProof } from './recovery'
@@ -19,6 +21,15 @@ export const REMIND_AFTER_MS = 7 * DAY_MS
 /** A decimal string of dollars above zero. */
 export function isFunded(balanceUsd: string | undefined): boolean {
   return balanceUsd !== undefined && Number(balanceUsd) > 0
+}
+
+/** Leaving more than this behind takes typing the amount, in dollars. */
+export const LEAVE_EASILY_USD = 4
+
+/** Whether what was typed is the balance as the app shows it, to the cent. */
+export function isAmountLeft(typed: string, balanceUsd: string): boolean {
+  const text = typed.replace(/[$,\s]/g, '')
+  return /^\d+(\.\d{1,2})?$/.test(text) && dollars(text) === dollars(balanceUsd)
 }
 
 /** After the first deposit, and again a week after each "Not now", until a device is added. */
@@ -46,8 +57,11 @@ export interface Flow {
   finishRecovery: () => Promise<Session>
   remindLater: () => Promise<Session>
   signOut: () => Promise<void>
-  /** Closes the account for good. Asks for the passkey, and signs out once the backend agrees. */
-  deleteAccount: () => Promise<void>
+  /**
+   * Closes the account for good. Asks for the passkey, and signs out once the backend agrees.
+   * `leavingUsd` is what the person agreed to leave in it. With more than that, nothing is deleted.
+   */
+  deleteAccount: (leavingUsd?: string) => Promise<void>
 }
 
 export function createFlow({
@@ -216,11 +230,24 @@ export function createFlow({
       return patch({ remindAt: now() + REMIND_AFTER_MS })
     },
 
-    async deleteAccount(): Promise<void> {
+    async deleteAccount(leavingUsd = '0'): Promise<void> {
       await passkey.ensureReady()
       const session = await store.load()
       if (session === undefined) throw new Problem('signed-out')
-      await api.deleteAccount(await passkey.sign(await api.challenge(), session.credentialId))
+      // Read now, not from the phone: money may have arrived since they agreed to leave it.
+      const { balanceUsd } = await api.me()
+      if (balanceUsd === undefined) {
+        throw new Problem('refused', {
+          message: "We couldn't check your balance, so nothing was deleted. Please try again.",
+        })
+      }
+      if (!(Number(balanceUsd) <= Number(leavingUsd))) {
+        throw new Problem('refused', {
+          message: 'Your balance has changed, so nothing was deleted. Check it and try again.',
+        })
+      }
+      const signed = await passkey.sign(await api.challenge(), session.credentialId)
+      await api.deleteAccount(signed, leavingUsd)
       main = undefined
       recovery = undefined
       change = undefined

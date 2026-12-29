@@ -63,8 +63,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       cancelRecovery: () => keep(flow.cancelRecovery()),
       finishRecovery: () => keep(flow.finishRecovery()),
       remindLater: () => keep(flow.remindLater()),
-      deleteAccount: async () => {
-        await flow.deleteAccount()
+      deleteAccount: async (leavingUsd) => {
+        await flow.deleteAccount(leavingUsd)
         setSession(undefined)
       },
       signOut: async () => {

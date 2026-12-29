@@ -93,7 +93,8 @@ describe('sample account', () => {
   it('can be deleted, and starts over after', async () => {
     const { flow, money } = setup('funded')
     await flow.createAccount()
-    await flow.deleteAccount()
+    await expect(flow.deleteAccount()).rejects.toMatchObject({ kind: 'refused' })
+    await flow.deleteAccount('1284.5')
     await expect(money.orders()).rejects.toMatchObject({ kind: 'signed-out' })
     await flow.createAccount()
     expect(await flow.refreshAccount()).toMatchObject({ balanceUsd: '1284.5' })

@@ -20,7 +20,7 @@ import type {
  *   POST /auth/passkey/refresh    { refreshToken }           -> { accessToken, refreshToken }
  *   POST /auth/passkey/revoke     { refreshToken }           -> anything
  *   POST /accounts                { credential }             -> anything (409: already registered)
- *   POST /accounts/delete         { credential }             -> anything (409: it holds money)
+ *   POST /accounts/delete         { credential, leavingUsd } -> anything (409: it holds more than that)
  *   GET  /accounts/me                                        -> { accounts, balanceUsd?, recoveryDevices?,
  *                                                                 recoveryKeys?, recovery? }
  *   POST /accounts/build          a `KeyChange`              -> { envelope, payload }
@@ -63,8 +63,11 @@ export interface Api {
   /** `undefined` when the account already has this recovery key. */
   buildRecovery(change: KeyChange): Promise<{ envelope: string; payload: string } | undefined>
   submit(envelope: string, credential: Assertion): Promise<void>
-  /** Erases the account and its personal data. `credential` signs a fresh challenge. */
-  deleteAccount(credential: Assertion): Promise<void>
+  /**
+   * Erases the account and its personal data. `credential` signs a fresh challenge, and
+   * `leavingUsd` is what the person agreed to leave in it.
+   */
+  deleteAccount(credential: Assertion, leavingUsd: string): Promise<void>
 }
 
 export interface ApiOptions {
@@ -257,9 +260,9 @@ export function createApi({
       checkDone(body)
     },
 
-    async deleteAccount(credential) {
-      const response = await authed('/accounts/delete', { body: { credential } })
-      // 409: it still holds money, and the answer says so.
+    async deleteAccount(credential, leavingUsd) {
+      const response = await authed('/accounts/delete', { body: { credential, leavingUsd } })
+      // 409: it holds more than they agreed to leave, and the answer says so.
       if (response.status === 409) {
         throw new Problem('refused', said(await response.json().catch(() => undefined)))
       }

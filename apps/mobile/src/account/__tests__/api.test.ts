@@ -165,7 +165,10 @@ describe('what the account server says no to', () => {
 
   it('passes on why the account cannot be deleted', async () => {
     const { api } = setup(() => Response.json({ error: 'not_empty', message }, { status: 409 }))
-    await expect(api.deleteAccount(ASSERTION)).rejects.toMatchObject({ kind: 'refused', message })
+    await expect(api.deleteAccount(ASSERTION, '0')).rejects.toMatchObject({
+      kind: 'refused',
+      message,
+    })
   })
 
   it('passes on why a key change is not open', async () => {
