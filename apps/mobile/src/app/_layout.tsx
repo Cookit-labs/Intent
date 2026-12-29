@@ -63,7 +63,6 @@ function Screens() {
     >
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="index" options={DARK} />
-        <Stack.Screen name="demo" />
         <Stack.Screen name="create" options={DARK} />
         <Stack.Screen name="lost-phone" options={DARK} />
       </Stack.Protected>

@@ -76,7 +76,7 @@ const SCREENS: [StoryScreen, ...StoryScreen[]] = [
  * The introduction, before any account exists. It moves on by itself until the person touches it,
  * and never does with a screen reader or reduced motion on.
  */
-export function Story({ onDone }: { onDone: (how: 'finished' | 'skipped') => void }) {
+export function Story({ onDone }: { onDone: () => void }) {
   const insets = useSafeAreaInsets()
   const still = useReducedMotion()
   const [index, setIndex] = useState(0)
@@ -150,7 +150,7 @@ export function Story({ onDone }: { onDone: (how: 'finished' | 'skipped') => voi
         accessibilityRole="button"
         accessibilityLabel="Skip introduction"
         hitSlop={12}
-        onPress={() => onDone('skipped')}
+        onPress={onDone}
         style={[styles.skip, { top: insets.top + 12 }]}
       >
         <Text weight={500} color="#ffffff" style={styles.skipText}>
@@ -171,13 +171,13 @@ export function Story({ onDone }: { onDone: (how: 'finished' | 'skipped') => voi
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={last ? 'Try it with a sample account' : 'Next'}
-          onPress={() => (last ? onDone('finished') : setIndex(index + 1))}
+          accessibilityLabel={last ? 'Get started' : 'Next'}
+          onPress={() => (last ? onDone() : setIndex(index + 1))}
           style={({ pressed }) => [styles.next, { opacity: pressed ? 0.8 : 1 }]}
         >
           {last ? (
             <Text weight={600} color="#17181d" style={styles.nextText}>
-              Try it
+              Get started
             </Text>
           ) : (
             <Icon d={ICONS.next} color="#17181d" />

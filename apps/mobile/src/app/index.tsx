@@ -18,14 +18,7 @@ export default function Welcome() {
 
   if (introduced === undefined) return null
   if (!introduced) {
-    return (
-      <Story
-        onDone={(how) => {
-          setIntroduced(true)
-          if (how === 'finished') router.push('/demo')
-        }}
-      />
-    )
+    return <Story onDone={() => setIntroduced(true)} />
   }
   return (
     <Scene
