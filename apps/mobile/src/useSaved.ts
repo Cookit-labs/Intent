@@ -1,4 +1,4 @@
-import { getItemAsync, setItemAsync } from 'expo-secure-store'
+import { deleteItemAsync, getItemAsync, setItemAsync } from 'expo-secure-store'
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 
 const known = new Map<string, string | null>()
@@ -19,6 +19,13 @@ export function save(name: string, value: string) {
   learn(key, value)
   // Forgetting it only means being asked or shown again.
   setItemAsync(key, value).catch(() => undefined)
+}
+
+/** Takes it off this phone. */
+export function forget(name: string) {
+  const key = `intent.${name}`
+  learn(key, null)
+  deleteItemAsync(key).catch(() => undefined)
 }
 
 /**

@@ -18,6 +18,7 @@ import type {
  *   POST /auth/passkey/refresh    { refreshToken }           -> { accessToken, refreshToken }
  *   POST /auth/passkey/revoke     { refreshToken }           -> anything
  *   POST /accounts                { credential }             -> anything (409: already registered)
+ *   POST /accounts/delete         { credential }             -> anything (not built yet)
  *   GET  /accounts/me                                        -> { accounts, balanceUsd?, recoveryDevices? }
  *   POST /accounts/build          { action, role, credential } -> { envelope, payload }
  *   POST /accounts/submit         { envelope, credential }   -> anything
@@ -50,6 +51,8 @@ export interface Api {
     credential: Registration
   ): Promise<{ envelope: string; payload: string } | undefined>
   submit(envelope: string, credential: Assertion): Promise<void>
+  /** Erases the account and its personal data. `credential` signs a fresh challenge. */
+  deleteAccount(credential: Assertion): Promise<void>
 }
 
 export interface ApiOptions {
@@ -213,6 +216,11 @@ export function createApi({
 
     async submit(envelope, credential) {
       const response = await authed('/accounts/submit', { body: { envelope, credential } })
+      if (!response.ok) throw new Problem(response.status === 404 ? 'backend-down' : 'rejected')
+    },
+
+    async deleteAccount(credential) {
+      const response = await authed('/accounts/delete', { body: { credential } })
       if (!response.ok) throw new Problem(response.status === 404 ? 'backend-down' : 'rejected')
     },
   }

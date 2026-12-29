@@ -34,9 +34,10 @@ const subscribe = (listener: () => void) => {
 }
 
 const KEY = 'intent.sample'
-let sample: Sample = PREVIEW ? (SAMPLES.find((name) => name === getItem(KEY)) ?? 'new') : 'new'
+let sample: Sample = PREVIEW
+  ? (SAMPLES.find((name) => name === getItem(KEY)) ?? 'funded')
+  : 'funded'
 export const currentSample = () => sample
-export const useSample = () => useSyncExternalStore(subscribe, currentSample)
 export function setSample(next: Sample) {
   sample = next
   setItem(KEY, next)

@@ -37,6 +37,8 @@ export interface Flow {
   addRecovery: () => Promise<Session>
   remindLater: () => Promise<Session>
   signOut: () => Promise<void>
+  /** Closes the account for good. Asks for the passkey, and signs out once the backend agrees. */
+  deleteAccount: () => Promise<void>
 }
 
 export function createFlow({
@@ -141,6 +143,16 @@ export function createFlow({
 
     remindLater(): Promise<Session> {
       return patch({ remindAt: now() + REMIND_AFTER_MS })
+    },
+
+    async deleteAccount(): Promise<void> {
+      await passkey.ensureReady()
+      const session = await store.load()
+      if (session === undefined) throw new Problem('signed-out')
+      await api.deleteAccount(await passkey.sign(await api.challenge(), session.credentialId))
+      main = undefined
+      recovery = undefined
+      await store.clear()
     },
 
     async signOut(): Promise<void> {

@@ -3,33 +3,39 @@ export const MAX_MESSAGE = 500
 /** Speech comes back with token names spelled out, which neither the reader nor the person expects. */
 export function tidy(said: string): string {
   return said
-    .replace(/\bu\.?\s?s\.?\s?d\.?\s?c\b\.?/gi, 'USDC')
-    .replace(/\bx\.?\s?l\.?\s?m\b\.?/gi, 'XLM')
+    .replace(/\bu\.?\s?s\.?\s?d\.?\s?c\b/gi, 'USDC')
+    .replace(/\bx\.?\s?l\.?\s?m\b/gi, 'XLM')
     .replace(/\boff ramp/gi, (words) => words.replace(' ', '-'))
     .trim()
-}
-
-/** What was already typed, then what was said. */
-export function join(typed: string, said: string): string {
-  return [typed.trim(), tidy(said)]
-    .filter((part) => part !== '')
-    .join(' ')
     .slice(0, MAX_MESSAGE)
 }
 
-/** What to tell the person when listening fails. Nothing when they stopped it themselves. */
-export function voiceProblem(code: string): string | undefined {
-  switch (code) {
-    case 'aborted':
-      return undefined
-    case 'no-speech':
-    case 'speech-timeout':
-      return "I didn't hear anything. Tap the mic to try again."
-    case 'not-allowed':
-      return "Allow the microphone and speech recognition in your phone's settings to talk to Intent."
-    case 'network':
-      return 'Voice needs a connection. Try again, or type instead.'
-    default:
-      return "Voice isn't working right now. You can type instead."
-  }
+/** The quietest sound that moves the waveform, in decibels below the loudest there is. */
+const FLOOR = -50
+
+/** How loud a moment was, from 0 to 1. */
+export function loudness(decibels: number | undefined): number {
+  if (decibels === undefined || !Number.isFinite(decibels)) return 0
+  return Math.min(1, Math.max(0, 1 - decibels / FLOOR))
 }
+
+/** Below this at its loudest, nobody spoke. */
+const SPOKEN = 0.25
+export const isSilent = (levels: readonly number[]): boolean =>
+  !levels.some((level) => level >= SPOKEN)
+
+/** A whole recording in `count` bars, each as loud as the stretch it covers was on average. */
+export function squeeze(levels: readonly number[], count: number): number[] {
+  if (levels.length <= count) return [...levels]
+  return Array.from({ length: count }, (_, i) => {
+    const part = levels.slice(
+      Math.floor((i * levels.length) / count),
+      Math.floor(((i + 1) * levels.length) / count)
+    )
+    return part.reduce((sum, level) => sum + level, 0) / part.length
+  })
+}
+
+/** `75` as `1:15`. */
+export const clock = (seconds: number): string =>
+  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`

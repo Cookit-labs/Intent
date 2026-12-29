@@ -18,7 +18,6 @@ import { Mark } from '../Mark'
 import { useAccount } from '../account/AccountProvider'
 import { LOOKS, useLook } from '../appearance'
 import { shortAddress } from '../money/recipient'
-import { SampleSwitch } from '../preview/SampleSwitch'
 import { useTheme } from '../theme'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -37,7 +36,7 @@ const COPIED_MS = 2000
 
 export default function Account() {
   const theme = useTheme()
-  const { session, refreshAccount, signOut } = useAccount()
+  const { session, signOut } = useAccount()
   const { open } = useOpenChains()
   const [hidden, setHidden] = useFlag('balance-hidden')
   const [soundsOff, setSoundsOff] = useFlag('sounds-off')
@@ -186,9 +185,13 @@ export default function Account() {
               detail="Opens the web app"
               onPress={() => void Linking.openURL(HELP_URL)}
             />
+            <Row
+              icon={ICONS.trash}
+              title="Delete account"
+              onPress={() => router.push('/delete-account')}
+            />
           </Card>
         </Section>
-        <SampleSwitch onChange={() => void refreshAccount().catch(() => undefined)} />
         <Text color={theme.muted} style={styles.version}>
           {`Intent ${Constants.expoConfig?.version ?? ''}`}
         </Text>

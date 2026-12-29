@@ -26,6 +26,13 @@ export async function readPeople(shelf: Shelf, account: string): Promise<Person[
   return found.flatMap((saved) => (saved === null ? [] : [JSON.parse(saved) as Person]))
 }
 
+/** Takes everybody off this phone, as if nothing was ever saved. */
+export async function removePeople(shelf: Shelf, account: string): Promise<void> {
+  const list = ids(await shelf.get(key(account)))
+  for (const id of list) await shelf.remove(`${key(account)}.${id}`)
+  await shelf.remove(key(account))
+}
+
 /** Writes what changed. A person is written before the list names them, and removed after. */
 export async function writePeople(
   shelf: Shelf,

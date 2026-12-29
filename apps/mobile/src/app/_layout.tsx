@@ -71,6 +71,7 @@ function Screens() {
         <Stack.Screen name="recovery" />
         <Stack.Screen name="receive" />
         <Stack.Screen name="account" />
+        <Stack.Screen name="delete-account" options={DARK} />
         <Stack.Screen name="people" />
         <Stack.Screen name="send" />
         <Stack.Screen name="swap" />

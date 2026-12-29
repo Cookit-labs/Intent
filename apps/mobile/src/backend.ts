@@ -5,6 +5,7 @@ import { createApi } from './account/api'
 import { Problem } from './account/errors'
 import { passkeyDevice } from './account/passkey'
 import { sessionStore } from './account/store'
+import { transcribe, type VoiceNote } from './chat/transcribe'
 import { createMoneyApi, type Quote, type Spend } from './money/api'
 import type { Pair } from './money/chains'
 import { createSpend } from './money/spend'
@@ -56,6 +57,9 @@ export const api = createApi({
 })
 
 export const money = createMoneyApi(api.call)
+
+/** Goes to the real backend even from the sample account: it only turns sound into text. */
+export const writeOut = (note: VoiceNote) => transcribe(baseUrl, note)
 
 /** The backend can only price a swap within Stellar. Only the sample account gets past that. */
 export function priceSwap({ from, to }: Pair, amount: string): Promise<Quote> {

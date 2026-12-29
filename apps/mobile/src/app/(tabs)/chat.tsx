@@ -13,10 +13,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useAccount } from '../../account/AccountProvider'
 import { toProblem } from '../../account/errors'
-import { money } from '../../backend'
+import { money, writeOut } from '../../backend'
 import { Bubble, Pill, Said } from '../../chat/Bubble'
 import { PayCard } from '../../chat/PayCard'
 import { Race } from '../../chat/Race'
+import { Recorder } from '../../chat/Recorder'
+import { VoiceBubble } from '../../chat/VoiceBubble'
 import { MAX_MESSAGE } from '../../chat/heard'
 import { askWhich, optionsFor, priced, readPay, readReply, type Pending } from '../../chat/pay'
 import {
@@ -27,8 +29,8 @@ import {
   type Entry,
   type RaceState,
 } from '../../chat/race-state'
+import { discard, type VoiceNote } from '../../chat/transcribe'
 import { understand, type Answer, type Turn } from '../../chat/understand'
-import { useVoice } from '../../chat/useVoice'
 import { coins, dollars } from '../../money/amount'
 import type { Quote } from '../../money/api'
 import { shortAddress } from '../../money/recipient'
@@ -50,6 +52,7 @@ const EXAMPLES = ['Swap 50 XLM to USDC', 'Off-ramp 20 USDC to my bank', "What's 
 type Item =
   | { kind: 'me'; text: string }
   | { kind: 'intent'; text: string }
+  | { kind: 'voice'; note: VoiceNote; problem?: string }
   | { kind: 'race'; race: RaceState }
   | { kind: 'swap'; quote: Quote; raceId?: string | undefined; done: boolean }
   | { kind: 'pay'; pending: Pending; asset: string; amount?: string; note?: string }
@@ -93,10 +96,10 @@ export default function Chat() {
   const sounds = useSendSounds()
   /** A payment by name that still needs an answer, and how it was priced. */
   const pending = useRef<{ of: Pending; asset: string; amount?: string } | undefined>(undefined)
-  const voice = useVoice(setDraft)
-  const stopVoice = voice.cancel
+  const [recording, setRecording] = useState(false)
+  const [voiceProblem, setVoiceProblem] = useState<string>()
   // Leaving the tab doesn't unmount it, and the mic must never stay on out of sight.
-  useFocusEffect(useCallback(() => stopVoice, [stopVoice]))
+  useFocusEffect(useCallback(() => () => setRecording(false), []))
 
   useEffect(() => {
     const controller = new AbortController()
@@ -112,10 +115,41 @@ export default function Chat() {
     const said = text.trim()
     if (said === '' || running.current) return
     running.current = true
-    voice.cancel()
+    setVoiceProblem(undefined)
     setBusy(true)
     setDraft('')
     add({ kind: 'me', text: said })
+    await reply(said)
+  }
+
+  /** Writes out what was said, which then goes the same way as a typed message. */
+  async function hear(note: VoiceNote) {
+    setRecording(false)
+    if (running.current) return
+    running.current = true
+    setBusy(true)
+    const show = (item: Item) =>
+      setItems((all) =>
+        all.some((each) => each.kind === 'voice' && each.note === note)
+          ? all.map((each) => (each.kind === 'voice' && each.note === note ? item : each))
+          : [...all, item]
+      )
+    show({ kind: 'voice', note })
+    let said: string
+    try {
+      said = await writeOut(note)
+    } catch (e) {
+      show({ kind: 'voice', note, problem: toProblem(e).message })
+      running.current = false
+      setBusy(false)
+      return
+    }
+    discard(note.uri)
+    show({ kind: 'me', text: said })
+    await reply(said)
+  }
+
+  async function reply(said: string) {
     const turns: Turn[] = [...open.current, { role: 'user', content: said }]
     try {
       if (await answered(said)) return
@@ -238,6 +272,7 @@ export default function Chat() {
     if (quote !== undefined) add({ kind: 'swap', quote, raceId, done: false })
   }
 
+  const empty = draft.trim() === ''
   return (
     <KeyboardAvoidingView
       behavior="padding"
@@ -269,6 +304,7 @@ export default function Chat() {
             item={item}
             latest={i === items.length - 1}
             onPick={pick}
+            onRetry={(note) => void hear(note)}
             sounds={sounds}
             onDone={() => {
               sounds.sent()
@@ -281,69 +317,66 @@ export default function Chat() {
             }
           />
         ))}
-        {busy && items[items.length - 1]?.kind !== 'race' ? <Pill>Reading…</Pill> : null}
+        {busy && !['race', 'voice'].includes(items[items.length - 1]?.kind ?? '') ? (
+          <Pill>Reading…</Pill>
+        ) : null}
       </ScrollView>
-      {voice.problem === undefined ? null : (
+      {voiceProblem === undefined ? null : (
         <Text accessibilityLiveRegion="polite" color={theme.muted} style={styles.problem}>
-          {voice.problem}
+          {voiceProblem}
         </Text>
       )}
       <View style={[styles.composer, { borderColor: theme.border }]}>
-        <View style={styles.field}>
-          <TextInput
-            accessibilityLabel="Message"
-            value={draft}
-            onChangeText={(text) => {
-              if (text !== draft) voice.cancel()
-              setDraft(text)
+        {recording ? (
+          <Recorder
+            onSend={(note) => void hear(note)}
+            onClose={(problem) => {
+              setRecording(false)
+              setVoiceProblem(problem)
             }}
-            placeholder={voice.listening ? 'Listening…' : 'Ask Intent anything'}
-            placeholderTextColor={theme.muted}
-            selectionColor={theme.accent}
-            maxLength={MAX_MESSAGE}
-            multiline
-            style={[
-              styles.input,
-              voice.available && styles.besideMic,
-              {
-                color: theme.text,
-                backgroundColor: theme.surface,
-                borderColor: voice.listening ? theme.accent : theme.border,
-              },
-            ]}
           />
-          {voice.available ? (
+        ) : (
+          <>
+            <TextInput
+              accessibilityLabel="Message"
+              value={draft}
+              onChangeText={setDraft}
+              placeholder="Ask Intent anything"
+              placeholderTextColor={theme.muted}
+              selectionColor={theme.accent}
+              maxLength={MAX_MESSAGE}
+              multiline
+              style={[
+                styles.input,
+                {
+                  color: theme.text,
+                  backgroundColor: theme.surface,
+                  borderColor: theme.border,
+                },
+              ]}
+            />
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={voice.listening ? 'Stop listening' : 'Speak your message'}
+              accessibilityLabel={empty ? 'Record a voice message' : 'Send message'}
               accessibilityState={{ disabled: busy }}
               disabled={busy}
-              onPress={() => voice.toggle(draft)}
-              style={styles.mic}
+              onPress={() => {
+                if (!empty) {
+                  void send(draft)
+                  return
+                }
+                setVoiceProblem(undefined)
+                setRecording(true)
+              }}
+              style={[
+                styles.sendButton,
+                { backgroundColor: theme.accent, opacity: busy ? 0.5 : 1 },
+              ]}
             >
-              <View style={[styles.micFace, voice.listening && { backgroundColor: theme.accent }]}>
-                <Icon
-                  d={ICONS.mic}
-                  size={18}
-                  color={voice.listening ? theme.onAccent : theme.muted}
-                />
-              </View>
+              <Icon d={empty ? ICONS.mic : ICONS.next} color={theme.onAccent} />
             </Pressable>
-          ) : null}
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Send message"
-          accessibilityState={{ disabled: busy || draft.trim() === '' }}
-          disabled={busy || draft.trim() === ''}
-          onPress={() => void send(draft)}
-          style={[
-            styles.sendButton,
-            { backgroundColor: theme.accent, opacity: busy || draft.trim() === '' ? 0.5 : 1 },
-          ]}
-        >
-          <Icon d={ICONS.next} color={theme.onAccent} />
-        </Pressable>
+          </>
+        )}
       </View>
     </KeyboardAvoidingView>
   )
@@ -354,6 +387,7 @@ function ThreadItem({
   latest,
   sounds,
   onPick,
+  onRetry,
   onDone,
   onDrop,
 }: {
@@ -361,6 +395,7 @@ function ThreadItem({
   latest: boolean
   sounds: SendSounds
   onPick: (entry: Entry, raceId: string | undefined) => void
+  onRetry: (note: VoiceNote) => void
   onDone: () => void
   onDrop: () => void
 }) {
@@ -373,6 +408,10 @@ function ThreadItem({
       </Bubble>
     )
   }
+  if (item.kind === 'voice') {
+    const { note, problem } = item
+    return <VoiceBubble note={note} problem={problem} onRetry={() => onRetry(note)} />
+  }
   if (item.kind === 'race') {
     // Only the newest race can be acted on: an older price is no longer real.
     return <Race race={item.race} open={latest} onPick={(entry) => onPick(entry, item.race.id)} />
@@ -382,6 +421,8 @@ function ThreadItem({
     return (
       <PayCard
         pending={pending}
+        asset={asset}
+        amount={amount === undefined ? undefined : coins(amount, asset)}
         note={item.note}
         onPick={({ place }) => openPlace(place, asset, amount)}
         onOther={() =>
@@ -464,26 +505,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
-  field: { flex: 1 },
-  besideMic: { paddingRight: 48 },
-  mic: {
-    position: 'absolute',
-    right: 0,
-    bottom: 0,
-    width: 48,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  micFace: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   problem: { paddingHorizontal: 20, paddingBottom: 10, fontSize: 14, lineHeight: 20 },
   input: {
+    flex: 1,
     minHeight: 48,
     maxHeight: 120,
     borderWidth: 1,

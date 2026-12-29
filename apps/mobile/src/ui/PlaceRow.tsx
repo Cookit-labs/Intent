@@ -8,7 +8,8 @@ import { Row } from './Row'
 /** An address short enough to read, or a name such as `ada.xlm` as it is. */
 export const walletLabel = (to: string) => (recipientKind(to) === 'name' ? to : shortAddress(to))
 
-const placeLabel = (place: Place): string =>
+/** Such as `Kuda ••••3344`. */
+export const placeLabel = (place: Place): string =>
   place.kind === 'wallet' ? walletLabel(place.to) : `${place.bank} ••••${place.number.slice(-4)}`
 
 /** One place a person can be paid, with their name on top. */

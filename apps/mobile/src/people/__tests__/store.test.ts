@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Person } from '../people'
-import { readPeople, writePeople, type Shelf } from '../store'
+import { readPeople, removePeople, writePeople, type Shelf } from '../store'
 
 function memory() {
   const saved = new Map<string, string>()
@@ -30,5 +30,15 @@ describe('keeping people on the phone', () => {
     await writePeople(shelf, 'C1', [ada, obi], [obi])
     await expect(readPeople(shelf, 'C1')).resolves.toEqual([obi])
     expect([...saved.values()].join()).not.toContain('Ada')
+  })
+
+  it('forgets everybody for one account only', async () => {
+    const { saved, shelf } = memory()
+    await writePeople(shelf, 'C1', [], [ada, obi])
+    await writePeople(shelf, 'C2', [], [ada])
+    await removePeople(shelf, 'C1')
+    await expect(readPeople(shelf, 'C1')).resolves.toBeUndefined()
+    await expect(readPeople(shelf, 'C2')).resolves.toEqual([ada])
+    expect([...saved.keys()].filter((key) => key.includes('C1'))).toEqual([])
   })
 })

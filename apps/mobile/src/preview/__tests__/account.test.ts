@@ -37,6 +37,15 @@ describe('sample account', () => {
     expect(await flow.addRecovery()).toMatchObject({ recoveryAdded: true })
   })
 
+  it('can be deleted, and starts over after', async () => {
+    const { flow, money } = setup('funded')
+    await flow.createAccount()
+    await flow.deleteAccount()
+    await expect(money.orders()).rejects.toMatchObject({ kind: 'signed-out' })
+    await flow.createAccount()
+    expect(await flow.refreshAccount()).toMatchObject({ balanceUsd: '1284.5' })
+  })
+
   it('plays out a transfer, and takes it off the balance', async () => {
     const network = vi.spyOn(globalThis, 'fetch')
     const { flow, money } = setup('funded')

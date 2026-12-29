@@ -7,7 +7,7 @@ import { PREVIEW } from '../preview'
 import { SAMPLE_PEOPLE } from '../preview/account'
 
 import { keep, type Person, type Place } from './people'
-import { readPeople, writePeople } from './store'
+import { readPeople, removePeople, writePeople } from './store'
 
 const shelf = { get: getItemAsync, set: setItemAsync, remove: deleteItemAsync }
 const NOBODY: Person[] = []
@@ -28,6 +28,16 @@ function learn(account: string, people: Person[]) {
 
 /** One write at a time, so two quick changes can't leave half of each. */
 let writing: Promise<unknown> = Promise.resolve()
+
+/** Forgets everybody this account has saved, once anything still being written is done. */
+export function forgetPeople(account: string): Promise<void> {
+  const done = writing
+    .then(() => removePeople(shelf, account))
+    .then(() => void known.delete(account))
+    .catch(() => undefined)
+  writing = done
+  return done
+}
 
 /** The people this account has saved on this phone, and a way to change them. */
 export function usePeople() {

@@ -32,6 +32,7 @@ function setup(session?: Session) {
       Promise.resolve({ envelope: 'envelope', payload: 'payload' })
     ),
     submit: vi.fn<Api['submit']>(() => Promise.resolve()),
+    deleteAccount: vi.fn<Api['deleteAccount']>(() => Promise.resolve()),
   }
   const passkey = {
     ensureReady: vi.fn<PasskeyDevice['ensureReady']>(() => Promise.resolve()),
@@ -46,6 +47,31 @@ function setup(session?: Session) {
   const store = memoryStore(session)
   return { api, passkey, store, flow: createFlow({ api, passkey, store, now: () => NOW }) }
 }
+
+describe('delete account', () => {
+  it("signs a fresh challenge with this account's passkey, then signs out", async () => {
+    const { api, passkey, store, flow } = setup(SESSION)
+    await flow.deleteAccount()
+    expect(passkey.sign).toHaveBeenCalledWith('challenge-1', 'main')
+    expect(api.deleteAccount).toHaveBeenCalledWith(assertion('main'))
+    expect(store.current()).toBeUndefined()
+  })
+
+  it('deletes nothing when the passkey prompt is closed', async () => {
+    const { api, passkey, store, flow } = setup(SESSION)
+    passkey.sign.mockRejectedValueOnce(new Problem('cancelled'))
+    await expect(flow.deleteAccount()).rejects.toMatchObject({ kind: 'cancelled' })
+    expect(api.deleteAccount).not.toHaveBeenCalled()
+    expect(store.current()).toEqual(SESSION)
+  })
+
+  it('stays signed in when the backend did not delete it', async () => {
+    const { api, store, flow } = setup(SESSION)
+    api.deleteAccount.mockRejectedValueOnce(new Problem('backend-down'))
+    await expect(flow.deleteAccount()).rejects.toMatchObject({ kind: 'backend-down' })
+    expect(store.current()).toEqual(SESSION)
+  })
+})
 
 describe('create account', () => {
   it('makes a passkey, registers it, signs in with that one and shows nothing in it', async () => {

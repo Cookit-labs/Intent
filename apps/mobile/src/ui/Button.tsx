@@ -1,14 +1,14 @@
 import { ActivityIndicator, Pressable, StyleSheet } from 'react-native'
 
-import { useTheme } from '../theme'
+import { onGlass, useTheme } from '../theme'
 
 import { Text } from './Text'
 
 interface Props {
   label: string
   onPress: () => void
-  /** `light` and `ghost` go on a dark picture. */
-  kind?: 'primary' | 'secondary' | 'light' | 'ghost'
+  /** `light` and `ghost` go on a dark picture, `soft` on glass. */
+  kind?: 'primary' | 'secondary' | 'light' | 'ghost' | 'soft'
   busy?: boolean
   disabled?: boolean
 }
@@ -26,6 +26,7 @@ export function Button({
     primary: { color: theme.onAccent, box: { backgroundColor: theme.accent } },
     secondary: { color: theme.text, box: { borderWidth: 1, borderColor: theme.border } },
     light: { color: '#17181d', box: { backgroundColor: '#ffffff' } },
+    soft: { color: theme.text, box: { backgroundColor: onGlass(theme) } },
     ghost: { color: '#ffffff', box: { backgroundColor: 'rgba(255,255,255,0.14)' } },
   }[kind]
   return (

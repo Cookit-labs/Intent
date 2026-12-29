@@ -75,6 +75,10 @@ const light: Theme = {
   bubbleBorder: '#e4e5f1',
 }
 
+/** For something to press on a piece of glass. Filled, so it needs no outline. */
+export const onGlass = ({ dark }: Theme): string =>
+  dark ? 'rgba(255,255,255,0.11)' : 'rgba(63,68,167,0.09)'
+
 export function useTheme(): Theme {
   return useColorScheme() === 'dark' ? dark : light
 }

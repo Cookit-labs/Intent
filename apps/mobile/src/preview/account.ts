@@ -132,6 +132,7 @@ function answer(
     case '/auth/passkey/refresh':
       return [200, { accessToken: 'sample', refreshToken: 'sample' }]
     case '/auth/passkey/revoke':
+    case '/accounts/delete':
     case '/accounts':
       return [200, {}]
     case '/accounts/me':
@@ -297,6 +298,7 @@ export function sampleFetch(baseUrl: string, sample: () => Sample, sendingMs = 0
     const path = String(url).slice(baseUrl.length)
     const body = typeof init?.body === 'string' ? init.body : ''
     const [status, json] = answer(path, body, sample(), book)
+    if (path === '/accounts/delete') Object.assign(book, { moved: 0n, orders: [], races: [] })
     if (path === '/accounts/submit' && status === 200) {
       const hash = sampleHash()
       Object.assign(json, { hash })
