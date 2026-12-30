@@ -71,3 +71,24 @@ describe('createSession / readSession', () => {
     }
   )
 })
+
+describe('access tokens for the app', () => {
+  const asking = (token: string) =>
+    new Request('https://test.local', { headers: { authorization: `Bearer ${token}` } })
+
+  it('names the person until it runs out', async () => {
+    const { ACCESS_TTL_SECONDS, createAccessToken, readAccessFromRequest } = await load()
+    const token = createAccessToken('person-1')
+    expect(readAccessFromRequest(asking(token))?.userId).toBe('person-1')
+    const late = Date.now() + ACCESS_TTL_SECONDS * 1000
+    expect(readAccessFromRequest(asking(token), late)).toBeUndefined()
+    expect(readAccessFromRequest(asking(`${token}x`))).toBeUndefined()
+    expect(readAccessFromRequest(new Request('https://test.local'))).toBeUndefined()
+  })
+
+  it('is not an email session, nor the other way round', async () => {
+    const { createAccessToken, createSession, readAccessFromRequest, readSession } = await load()
+    expect(readSession(createAccessToken('person-1'))).toBeUndefined()
+    expect(readAccessFromRequest(asking(createSession('user@test.com')))).toBeUndefined()
+  })
+})

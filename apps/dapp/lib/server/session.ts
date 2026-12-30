@@ -52,7 +52,14 @@ export function readSession(
   now = Date.now()
 ): SessionPayload | undefined {
   if (token === undefined || token === '') return undefined
+  const payload = verified(token) as SessionPayload | null | undefined
+  if (typeof payload?.email !== 'string' || typeof payload.exp !== 'number') return undefined
+  if (payload.exp * 1000 <= now) return undefined
+  return payload
+}
 
+/** What a token says, if this deployment signed it. Never throws on a malformed one. */
+function verified(token: string): unknown {
   const parts = token.split('.')
   if (parts.length !== 2) return undefined
   const [encoded, signature] = parts as [string, string]
@@ -63,10 +70,7 @@ export function readSession(
   if (a.length !== b.length || !timingSafeEqual(a, b)) return undefined
 
   try {
-    const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString()) as SessionPayload
-    if (typeof payload.email !== 'string' || typeof payload.exp !== 'number') return undefined
-    if (payload.exp * 1000 <= now) return undefined
-    return payload
+    return JSON.parse(Buffer.from(encoded, 'base64url').toString())
   } catch {
     return undefined
   }
@@ -97,6 +101,42 @@ export function readSessionFromRequest(
     }
   }
   return undefined
+}
+
+/** A phone's access token lives this long. It gets a new one with its refresh token. */
+export const ACCESS_TTL_SECONDS = 15 * 60
+
+/** Who a phone's request is from. There is no email: the passkey is the identity. */
+export interface AccessPayload {
+  userId: string
+  /** Unix seconds. */
+  exp: number
+}
+
+export function createAccessToken(userId: string, now = Date.now()): string {
+  const payload = { kind: 'access', userId, exp: Math.floor(now / 1000) + ACCESS_TTL_SECONDS }
+  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url')
+  return `${encoded}.${sign(encoded, getSecret())}`
+}
+
+/**
+ * The person behind `Authorization: Bearer …`, if any. An email session is not
+ * one, and `readSession` refuses this token in turn because it has no email.
+ */
+export function readAccessFromRequest(
+  request: Request,
+  now = Date.now()
+): AccessPayload | undefined {
+  const token = /^Bearer (\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1]
+  if (token === undefined) return undefined
+  const payload = verified(token) as
+    | { kind?: unknown; userId?: unknown; exp?: unknown }
+    | null
+    | undefined
+  if (payload?.kind !== 'access') return undefined
+  if (typeof payload.userId !== 'string' || typeof payload.exp !== 'number') return undefined
+  if (payload.exp * 1000 <= now) return undefined
+  return { userId: payload.userId, exp: payload.exp }
 }
 
 export const sessionCookieOptions = {

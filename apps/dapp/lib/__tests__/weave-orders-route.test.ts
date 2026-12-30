@@ -10,7 +10,10 @@ const state = vi.hoisted(() => ({
   linq: undefined as Record<string, unknown> | undefined,
 }))
 
-vi.mock('../server/session', () => ({ readSessionFromRequest: () => state.session }))
+vi.mock('../server/session', () => ({
+  readSessionFromRequest: () => state.session,
+  readAccessFromRequest: () => undefined,
+}))
 vi.mock('@intent/config', async (original) => ({
   ...(await original<typeof import('@intent/config')>()),
   isMainnet: () => state.mainnet,

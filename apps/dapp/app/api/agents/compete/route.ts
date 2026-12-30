@@ -10,6 +10,7 @@ import {
 } from '../../../../lib/agents/chain-routes'
 import type { CompetitionFrame } from '../../../../lib/agents/events'
 import { encodeFrame } from '../../../../lib/agents/events'
+import { accountQuoteSources } from '../../../../lib/accounts/swap'
 import { buildMarketContextAsync, quoteRoutes } from '../../../../lib/agents/market-context'
 import { measureRoute } from '../../../../lib/agents/measure'
 import { benchedUntilFor, lineUp, noteRateLimited } from '../../../../lib/agents/lineup'
@@ -50,6 +51,7 @@ import { resolveExecutionPlan } from '../../../../lib/agents/tool-schema'
 import type { ParsedIntent } from '../../../../lib/parse-intent'
 import { logRace, type RaceInput } from '../../../../lib/server/analytics'
 import { enforceRateLimit } from '../../../../lib/server/rate-limit'
+import { readAccessFromRequest } from '../../../../lib/server/session'
 
 /**
  * Runs one competition and streams each agent's proposal as it lands.
@@ -434,13 +436,19 @@ export async function POST(request: Request): Promise<Response> {
         // a minimum output so the quoter can decline. Keyed on `limitPriceUsd`
         // rather than `targetPriceUsd`: the latter falls back to spot when the
         // user named no price, and a limit derived from the market is not one.
-        isLimitType(intent.input.type) && intent.limitPriceUsd !== undefined
-          ? {
-              minReceive: toBaseUnits(
-                (Number(intent.input.amountIn) * intent.limitPriceUsd).toFixed(7)
-              ),
-            }
-          : {}
+        {
+          ...(isLimitType(intent.input.type) && intent.limitPriceUsd !== undefined
+            ? {
+                minReceive: toBaseUnits(
+                  (Number(intent.input.amountIn) * intent.limitPriceUsd).toFixed(7)
+                ),
+              }
+            : {}),
+          // A smart account, which can't use every exchange.
+          ...(readAccessFromRequest(request) === undefined
+            ? {}
+            : { sources: accountQuoteSources() }),
+        }
       )
       if (routes.length > 0) market.routes = routes
     } catch {

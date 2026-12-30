@@ -132,7 +132,7 @@ export function buildFingerprint(
 }
 
 /** The same transaction under another sequence number, unsigned. */
-function withSequence(tx: Transaction, sequence: bigint, passphrase: string): Transaction {
+export function withSequence(tx: Transaction, sequence: bigint, passphrase: string): Transaction {
   const wire = tx.toEnvelope().toXdrObject()
   if (wire.type !== 2) throw new Error('only a v1 envelope can be renumbered')
   const envelope = xdr.TransactionEnvelope.fromXdrObject({

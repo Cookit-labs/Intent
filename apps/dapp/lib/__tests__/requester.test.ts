@@ -4,7 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { WALLET_HEADER } from '../wallet-header'
 
 const session = { current: undefined as { email: string } | undefined }
-vi.mock('../server/session', () => ({ readSessionFromRequest: () => session.current }))
+vi.mock('../server/session', () => ({
+  readSessionFromRequest: () => session.current,
+  readAccessFromRequest: () => undefined,
+}))
 
 import { requesterOf } from '../server/requester'
 

@@ -59,6 +59,9 @@ importers:
       '@hot-labs/near-connect':
         specifier: ^0.12.0
         version: 0.12.0
+      '@intent/accounts':
+        specifier: workspace:*
+        version: link:../../packages/accounts
       '@intent/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -171,6 +174,9 @@ importers:
         specifier: ^4.5.4
         version: 4.5.7(@types/react@19.3.0)(react@19.3.1)
     devDependencies:
+      '@electric-sql/pglite':
+        specifier: ^0.3.14
+        version: 0.3.14
       '@intent/eslint-config':
         specifier: workspace:*
         version: link:../../packages/eslint-config
@@ -404,6 +410,22 @@ importers:
       vitest:
         specifier: ^2.1.9
         version: 2.1.9(@types/node@20.19.41)(lightningcss@1.33.0)(terser@5.51.4)
+
+  packages/accounts:
+    dependencies:
+      '@stellar/stellar-sdk':
+        specifier: ^17.0.1
+        version: 17.0.1
+    devDependencies:
+      '@intent/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@types/node':
+        specifier: ^20.14.9
+        version: 20.19.41
+      typescript:
+        specifier: ^5.5.2
+        version: 5.9.3
 
   packages/api-client:
     dependencies:
@@ -1227,6 +1249,9 @@ packages:
     engines: {bun: '>=1', deno: '>=2.7.10', node: '>=16'}
     peerDependencies:
       '@noble/ciphers': ^1.0.0
+
+  '@electric-sql/pglite@0.3.14':
+    resolution: {integrity: sha512-3DB258dhqdsArOI1fIt7cb9RpUOgcDg5hXWVgVHAeqVQ/qxtFy605QKs4gx6mFq3jWsSPqDN8TgSEsqC3OfV9Q==}
 
   '@emnapi/core@1.10.0':
     resolution: {integrity: sha512-yq6OkJ4p82CAfPl0u9mQebQHKPJkY7WrIuk205cTYnYe+k2Z8YBh11FrbRG/H6ihirqcacOgl2BIO8oyMQLeXw==}
@@ -11195,6 +11220,8 @@ snapshots:
   '@ecies/ciphers@0.2.6(@noble/ciphers@1.3.0)':
     dependencies:
       '@noble/ciphers': 1.3.0
+
+  '@electric-sql/pglite@0.3.14': {}
 
   '@emnapi/core@1.10.0':
     dependencies:

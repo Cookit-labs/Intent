@@ -15,7 +15,10 @@ vi.mock('../naira/orders', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../naira/orders')>()
   return { ...actual, getNairaOrderRepo: async () => repo, orderNetwork: () => 'mainnet' }
 })
-vi.mock('../server/session', () => ({ readSessionFromRequest: () => session.current }))
+vi.mock('../server/session', () => ({
+  readSessionFromRequest: () => session.current,
+  readAccessFromRequest: () => undefined,
+}))
 vi.mock('../server/db', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../server/db')>()
   return { ...actual, databaseConfigured: () => true }
