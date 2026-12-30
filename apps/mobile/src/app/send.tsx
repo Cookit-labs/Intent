@@ -6,10 +6,11 @@ import { useAccount } from '../account/AccountProvider'
 import { Problem } from '../account/errors'
 import { money } from '../backend'
 import { useMarket } from '../home/useMarket'
-import { coins, dollars, fromUnits, parseAmount, toUnits } from '../money/amount'
+import { coins, fromUnits, parseAmount, toUnits } from '../money/amount'
 import type { Spend } from '../money/api'
 import type { ChainId, Coin } from '../money/chains'
 import { FEE_RATE, feeLabel, feeOn } from '../money/fee'
+import { haveLine, heldOf, mainCoin, tooMuch } from '../money/held'
 import { recipientKind } from '../money/recipient'
 import type { Receipt } from '../money/spend'
 import { worth } from '../money/worth'
@@ -45,16 +46,17 @@ export default function Send() {
   const { market } = useMarket()
   const { busy, problem, run, clear } = useTask()
   const codes = ['USDC', ...useAssets()]
-  const [asset, setAsset] = useState(given.asset ?? 'USDC')
+  const [asset, setAsset] = useState(given.asset ?? mainCoin(session?.coins))
   const [typed, setTyped] = useState(given.amount ?? '')
   const [to, setTo] = useState(given.to ?? '')
   const [transfer, setTransfer] = useState<Transfer>()
   // The text that was looked up. The field can change while the answer is on its way.
   const [name, setName] = useState('')
   const [receipt, setReceipt] = useState<Receipt>()
-  const [held, setHeld] = useState(false)
+  const [waiting, setWaiting] = useState(false)
   const [picking, setPicking] = useState(false)
   const coin: Coin = { chain: 'stellar', code: asset }
+  const held = heldOf(session?.coins, asset)
   const { people } = usePeople()
   const owner = [name, transfer?.to ?? '']
     .map((place) => ownerOf(people, { kind: 'wallet', to: place }))
@@ -64,17 +66,13 @@ export default function Send() {
   async function review() {
     const amount = parseAmount(typed)
     if (amount === undefined) throw refuse('Enter an amount, for example 25 or 25.50.')
-    if (asset === 'USDC' && session?.balanceUsd !== undefined) {
-      const { fee, total } = feeOn(amount)
-      const held = toUnits(session.balanceUsd)
-      if (toUnits(amount) > held) {
-        throw refuse(`You have ${dollars(session.balanceUsd)}, which is less than that.`)
-      }
-      if (toUnits(total) > held) {
-        throw refuse(
-          `With the ${coins(fee, asset)} fee that comes to ${coins(total, asset)}, and you have ${dollars(session.balanceUsd)}. Send a little less.`
-        )
-      }
+    const { fee, total } = feeOn(amount)
+    const short = tooMuch(session?.coins, asset, amount)
+    if (short !== undefined) throw refuse(short)
+    if (tooMuch(session?.coins, asset, total) !== undefined) {
+      throw refuse(
+        `With the ${coins(fee, asset)} fee that comes to ${coins(total, asset)}, and you have ${coins(held ?? '0', asset)}. Send a little less.`
+      )
     }
     const kind = recipientKind(to)
     if (kind === undefined) {
@@ -110,15 +108,15 @@ export default function Send() {
   if (transfer !== undefined) {
     const { fee, total } = feeOn(transfer.amount)
     const left =
-      transfer.asset === 'USDC' && session?.balanceUsd !== undefined
-        ? dollars(fromUnits(toUnits(session.balanceUsd) - toUnits(total)))
-        : undefined
+      held === undefined
+        ? undefined
+        : coins(fromUnits(toUnits(held) - toUnits(total)), transfer.asset)
     return (
       <Stage
         title="Check your payment"
         // Then the screen is left through the router, which asks first: forgetting a payment that
         // may have gone through could pay twice.
-        onBack={held ? undefined : () => setTransfer(undefined)}
+        onBack={waiting ? undefined : () => setTransfer(undefined)}
         top={
           <Side label="You send" night>
             <Amount night>{coins(transfer.amount, '').trim()}</Amount>
@@ -138,7 +136,7 @@ export default function Send() {
               setReceipt(next)
               refreshAccount().catch(() => undefined)
             }}
-            onHold={setHeld}
+            onHold={setWaiting}
             onEdit={() => setTransfer(undefined)}
           />
         }
@@ -175,13 +173,7 @@ export default function Send() {
               }}
             />
             <Picked coin={coin} night onPress={() => setPicking(true)} />
-            <Have>
-              {asset !== 'USDC'
-                ? worth(parseAmount(typed) ?? '0', asset, market)
-                : session?.balanceUsd === undefined
-                  ? undefined
-                  : `You have ${dollars(session.balanceUsd)}`}
-            </Have>
+            <Have>{haveLine(session?.coins, asset)}</Have>
           </Side>
         }
         footer={

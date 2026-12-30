@@ -21,7 +21,7 @@ import type {
  *   POST /auth/passkey/revoke     { refreshToken }           -> anything
  *   POST /accounts                { credential }             -> anything (409: already registered)
  *   POST /accounts/delete         { credential, leavingUsd } -> anything (409: it holds more than that)
- *   GET  /accounts/me                                        -> { accounts, balanceUsd?, recoveryDevices?,
+ *   GET  /accounts/me                                        -> { accounts, balanceUsd?, coins?, recoveryDevices?,
  *                                                                 recoveryKeys?, recovery? }
  *   POST /accounts/build          a `KeyChange`              -> { envelope, payload }
  *   POST /accounts/submit         { envelope, credential }   -> anything

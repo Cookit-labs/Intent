@@ -57,6 +57,7 @@ const EVERY: [keyof MoneyApi, (api: MoneyApi) => Promise<unknown>][] = [
   ['order', (api) => api.order('o')],
   ['orders', (api) => api.orders()],
   ['races', (api) => api.races('C')],
+  ['transfers', (api) => api.transfers()],
   ['read', (api) => api.read({})],
   ['compete', (api) => api.compete({}, new AbortController().signal)],
 ]

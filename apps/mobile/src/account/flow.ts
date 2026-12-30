@@ -112,6 +112,7 @@ export function createFlow({
       recovery: summary.recovery ?? null,
       ...(address === undefined ? {} : { address }),
       ...(summary.balanceUsd === undefined ? {} : { balanceUsd: summary.balanceUsd }),
+      ...(summary.coins === undefined ? {} : { coins: summary.coins }),
       ...(summary.recoveryDevices === undefined
         ? {}
         : { recoveryAdded: summary.recoveryDevices > 0 }),

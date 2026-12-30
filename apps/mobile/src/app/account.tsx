@@ -181,7 +181,7 @@ export default function Account() {
             <Row
               icon={ICONS.activity}
               title="Activity"
-              detail="Your swaps and off-ramps"
+              detail="Deposits, sends, swaps and off-ramps"
               onPress={() => router.push('/activity')}
             />
             <Row

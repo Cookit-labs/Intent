@@ -17,6 +17,7 @@ import { startAppearance } from '../appearance'
 import { FaceUnlock } from '../preview/FaceUnlock'
 import { useTheme } from '../theme'
 import { BACKDROP } from '../ui/Backdrop'
+import { OverlayHost } from '../ui/Overlay'
 
 void preventAutoHideAsync()
 startAppearance()
@@ -42,7 +43,9 @@ export default function Layout() {
   return (
     <View style={{ flex: 1, backgroundColor: BACKDROP }}>
       <AccountProvider>
-        <Screens />
+        <OverlayHost>
+          <Screens />
+        </OverlayHost>
         <FaceUnlock />
       </AccountProvider>
       {introDone ? null : <Intro theme={theme} onDone={finish} />}

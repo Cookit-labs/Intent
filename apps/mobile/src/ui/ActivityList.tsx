@@ -5,7 +5,7 @@ import type { ActivityItem } from '../money/activity'
 
 import { BankLogo } from './BankLogo'
 import { Button } from './Button'
-import { CoinPair } from './Coin'
+import { Coin, CoinPair } from './Coin'
 import { Details } from './Details'
 import { Row } from './Row'
 import { Sheet } from './Sheet'
@@ -23,6 +23,8 @@ export function ActivityList({ items }: { items: ActivityItem[] }) {
             leading={
               from !== undefined && to !== undefined ? (
                 <CoinPair from={from} to={to} />
+              ) : item.coin !== undefined ? (
+                <Coin code={item.coin} size={46} />
               ) : (
                 <BankLogo name={item.bank ?? ''} />
               )

@@ -3,8 +3,9 @@ import { ScrollView, StyleSheet, TextInput, View } from 'react-native'
 
 import { useAccount } from '../account/AccountProvider'
 import { useMarket } from '../home/useMarket'
-import { dollars } from '../money/amount'
+import { coins } from '../money/amount'
 import { chainName, findCoins, type ChainId, type Coin as ChainCoin } from '../money/chains'
+import { heldOf } from '../money/held'
 import { type Price } from '../money/market'
 import { useTheme } from '../theme'
 import { useFlag } from '../useFlag'
@@ -51,14 +52,14 @@ export function CoinSheet({
   const searched = codes.length >= SEARCHED
   const found = searched ? findCoins(codes, typed) : codes
   const prices: Record<string, Price | undefined> = market ?? {}
-  // The only balance the backend tells us.
-  const balance = session?.balanceUsd
-  const haveOf = (code: string) =>
-    chain === 'stellar' && code === 'USDC' && balance !== undefined
-      ? hidden === true
-        ? { have: '*****', haveSaid: 'a hidden balance' }
-        : { have: dollars(balance), haveSaid: dollars(balance) }
-      : { have: undefined }
+  const haveOf = (code: string) => {
+    const amount = chain === 'stellar' ? heldOf(session?.coins, code) : undefined
+    // With none of it, its price says more.
+    if (amount === undefined || amount === '0') return { have: undefined }
+    return hidden === true
+      ? { have: '*****', haveSaid: 'a hidden balance' }
+      : { have: coins(amount, '').trim(), haveSaid: coins(amount, code) }
+  }
 
   return (
     <Sheet title={title} onClose={onClose}>

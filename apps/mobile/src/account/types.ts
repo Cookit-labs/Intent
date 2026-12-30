@@ -33,6 +33,14 @@ export interface RecoveryKey {
   id?: string
 }
 
+/** A coin in the account. */
+export interface HeldCoin {
+  code: string
+  amount: string
+  /** What it is worth. Absent when its price isn't known. */
+  usd?: string
+}
+
 /** A new phone taking the place of a lost one. */
 export interface PhoneRecovery {
   /** When the wait is over, in Unix milliseconds. */
@@ -51,6 +59,8 @@ export interface Session extends Tokens {
   addresses?: Record<string, string>
   /** The last balance the backend gave, in dollars. Absent until it has given one. */
   balanceUsd?: string
+  /** Every coin there is some of. Absent until the backend has said. */
+  coins?: HeldCoin[]
   recoveryAdded?: boolean
   recoveryKeys?: RecoveryKey[]
   recovery?: PhoneRecovery | null
@@ -67,6 +77,7 @@ export interface SessionStore {
 export interface AccountSummary {
   accounts: { chain: string; address: string }[]
   balanceUsd?: string
+  coins?: HeldCoin[]
   /** How many recovery passkeys the account has. */
   recoveryDevices?: number
   recoveryKeys?: RecoveryKey[]

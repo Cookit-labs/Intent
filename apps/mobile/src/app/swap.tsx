@@ -4,9 +4,10 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import { useAccount } from '../account/AccountProvider'
 import { Problem, toProblem } from '../account/errors'
 import { priceSwap } from '../backend'
-import { atLeast, coins, dollars, fromUnits, parseAmount } from '../money/amount'
+import { atLeast, coins, fromUnits, parseAmount } from '../money/amount'
 import type { Quote } from '../money/api'
 import { choose, coinsOn, type ChainId, type Pair } from '../money/chains'
+import { haveLine, tooMuch } from '../money/held'
 import type { Receipt } from '../money/spend'
 import { useTheme } from '../theme'
 import { Approve } from '../ui/Approve'
@@ -37,7 +38,7 @@ const brief = (units: string) => {
 
 export default function Swap() {
   const theme = useTheme()
-  const { session } = useAccount()
+  const { session, refreshAccount } = useAccount()
   const { open } = useOpenChains()
   const assets = useAssets()
   const { busy, problem, run, clear } = useTask()
@@ -122,6 +123,7 @@ export default function Swap() {
             onDone={(next) => {
               sounds.sent()
               setReceipt(next)
+              refreshAccount().catch(() => undefined)
             }}
             onHold={setHeld}
             onEdit={() => setQuote(undefined)}
@@ -161,9 +163,7 @@ export default function Swap() {
             />
             <Picked coin={from} night onPress={() => setPicking('from')} />
             <Have>
-              {from.chain === 'stellar' && from.code === 'USDC' && session?.balanceUsd !== undefined
-                ? `You have ${dollars(session.balanceUsd)}`
-                : undefined}
+              {from.chain === 'stellar' ? haveLine(session?.coins, from.code) : undefined}
             </Have>
           </Side>
         }
@@ -197,6 +197,11 @@ export default function Swap() {
                       message: 'Enter an amount, for example 25 or 25.50.',
                     })
                   }
+                  const short =
+                    from.chain === 'stellar'
+                      ? tooMuch(session?.coins, from.code, amount)
+                      : undefined
+                  if (short !== undefined) throw new Problem('refused', { message: short })
                   setQuote(await priceSwap(pair, amount))
                 })
               }

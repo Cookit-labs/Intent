@@ -112,6 +112,7 @@ describe('sample account', () => {
     })
     await money.submit(envelope, sampleAssertion('main'))
     expect(await flow.refreshAccount()).toMatchObject({ balanceUsd: '1200.5' })
+    expect((await money.transfers())[0]).toMatchObject({ direction: 'out', amount: '84' })
     expect(network).not.toHaveBeenCalled()
   })
 
@@ -121,7 +122,9 @@ describe('sample account', () => {
     const quote = await money.quote('USDC', 'XLM', '84.5')
     const { envelope } = await money.build({ action: 'swap', quote, slippageBps: 50 })
     await money.submit(envelope, sampleAssertion('main'))
-    expect(await flow.refreshAccount()).toMatchObject({ balanceUsd: '1200' })
+    const { coins = [] } = await flow.refreshAccount()
+    expect(coins[0]).toMatchObject({ code: 'USDC', amount: '970' })
+    expect(Number(coins[1]?.amount)).toBeGreaterThan(2700)
     expect((await money.races('a'))[0]).toMatchObject({ tokenIn: 'USDC', tokenOut: 'XLM' })
   })
 

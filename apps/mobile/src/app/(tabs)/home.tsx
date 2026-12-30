@@ -8,6 +8,7 @@ import { useAccount } from '../../account/AccountProvider'
 import { shouldAskRecovery } from '../../account/flow'
 import { homeState } from '../../account/home-state'
 import { money } from '../../backend'
+import { HeldCoins } from '../../home/HeldCoins'
 import { Hero, OVERLAP } from '../../home/Hero'
 import { Markets } from '../../home/Markets'
 import { Protect, TakeOver } from '../../home/Protect'
@@ -110,13 +111,18 @@ export default function Home() {
           ) : state === 'unprotected' ? (
             <Protect />
           ) : null}
+          {session?.coins === undefined || session.coins.length === 0 ? null : (
+            <Section title="Your coins">
+              <HeldCoins held={session.coins} hidden={hidden === true} />
+            </Section>
+          )}
           <SmallCoins hidden={hidden === true} />
 
           <Section title="Stocks">
             <Stocks market={market} reload={reload} />
           </Section>
 
-          <Section title="Coins">
+          <Section title="Coin prices">
             <Markets market={market} reload={reload} />
           </Section>
 

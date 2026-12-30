@@ -3,9 +3,7 @@ import {
   Animated,
   Easing,
   KeyboardAvoidingView,
-  Modal,
   PanResponder,
-  Platform,
   Pressable,
   StyleSheet,
   useWindowDimensions,
@@ -16,7 +14,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from '../theme'
 import { useReducedMotion } from '../useReducedMotion'
 
+import { Overlay } from './Overlay'
 import { Text } from './Text'
+import { useBottomInset } from './useBottomInset'
 
 /** Pulled down this far, or this fast, it closes. */
 const FAR = 96
@@ -33,6 +33,7 @@ interface Props {
 export function Sheet({ title, onClose, children }: Props) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
+  const bottom = useBottomInset()
   const { height } = useWindowDimensions()
   const still = useReducedMotion() === true
   const [shown] = useState(() => new Animated.Value(0))
@@ -102,13 +103,7 @@ export function Sheet({ title, onClose, children }: Props) {
   })
 
   return (
-    <Modal
-      transparent
-      statusBarTranslucent
-      navigationBarTranslucent
-      animationType="none"
-      onRequestClose={() => leave(onClose)}
-    >
+    <Overlay onBack={() => leave(onClose)}>
       <Animated.View
         style={[
           StyleSheet.absoluteFill,
@@ -132,12 +127,7 @@ export function Sheet({ title, onClose, children }: Props) {
           style={StyleSheet.absoluteFill}
         />
       </Animated.View>
-      <KeyboardAvoidingView
-        // Android already shrinks a modal for the keyboard. Doing it twice squeezes the page.
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        pointerEvents="box-none"
-        style={styles.room}
-      >
+      <KeyboardAvoidingView behavior="padding" pointerEvents="box-none" style={styles.room}>
         <Animated.View
           accessibilityViewIsModal
           style={[
@@ -146,7 +136,7 @@ export function Sheet({ title, onClose, children }: Props) {
               // Room to see what it covers.
               marginTop: insets.top + 28,
               backgroundColor: theme.background,
-              paddingBottom: insets.bottom + 14,
+              paddingBottom: bottom + 14,
               transform: [{ translateY: pulled }],
               opacity: still ? shown : 1,
             },
@@ -159,9 +149,10 @@ export function Sheet({ title, onClose, children }: Props) {
             </Text>
           </View>
           {children(leave)}
+          <View style={[styles.under, { backgroundColor: theme.background }]} />
         </Animated.View>
       </KeyboardAvoidingView>
-    </Modal>
+    </Overlay>
   )
 }
 
@@ -169,6 +160,8 @@ const styles = StyleSheet.create({
   shade: { backgroundColor: 'rgba(6,7,9,0.62)' },
   room: { flex: 1, justifyContent: 'flex-end' },
   sheet: { flexShrink: 1, borderTopLeftRadius: 30, borderTopRightRadius: 30 },
+  /** Android draws a keyboard with clear edges, so the sheet goes on behind it. */
+  under: { position: 'absolute', top: '100%', left: 0, right: 0, height: 480 },
   top: { alignItems: 'center', paddingTop: 10, paddingBottom: 16, paddingHorizontal: 20 },
   handle: { width: 38, height: 4, borderRadius: 2, opacity: 0.4, marginBottom: 14 },
   title: { fontSize: 18, lineHeight: 25, letterSpacing: -0.2, textAlign: 'center' },

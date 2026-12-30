@@ -1,7 +1,7 @@
 import { isEmail, RECOVERY_WAIT_MS, type KeyChange } from '../account/recovery'
 import type { Assertion, PhoneRecovery, RecoveryKey, Registration } from '../account/types'
 import { fromUnits, toUnits } from '../money/amount'
-import type { Order, OrderRequest, Quote, Race, Spend } from '../money/api'
+import type { Order, OrderRequest, Quote, Race, Spend, Transfer } from '../money/api'
 import { BANKS } from '../money/banks'
 import { CHAINS, type ChainId } from '../money/chains'
 import { feeOn } from '../money/fee'
@@ -65,7 +65,14 @@ function read(body: string): object {
   }
 }
 
-const FUNDS = toUnits('1284.5')
+/** What the sample starts with: $1,284.50 at the prices above. */
+const FUNDS = { USDC: toUnits('1054.5'), XLM: toUnits('2000') }
+const HELD = ['USDC', 'XLM'] as const
+const isHeld = (code: string): code is keyof typeof FUNDS => code in FUNDS
+
+/** Exact, unlike a float. Prices here have at most four decimals. */
+const usdOf = (code: keyof typeof FUNDS, units: bigint) =>
+  (units * BigInt(Math.round((PRICES[code] ?? 0) * 10_000))) / 10_000n
 
 /** Saved already, so paying somebody by name can be tried. None of them exists. */
 export const SAMPLE_PEOPLE: Person[] = [
@@ -128,8 +135,8 @@ const PAYOUT_MS = 6000
 
 /** What the person has done since the app opened, newest first. */
 interface Book {
-  /** USDC in or out, in units. */
-  moved: bigint
+  held: Record<keyof typeof FUNDS, bigint>
+  sent: Transfer[]
   orders: (Order & { paidAt?: number })[]
   races: Race[]
   /** The account's recovery emails, and the last address a code was asked for. */
@@ -142,7 +149,8 @@ interface Book {
 }
 
 const emptyBook = (): Book => ({
-  moved: 0n,
+  held: { ...FUNDS },
+  sent: [],
   orders: [],
   races: [],
   emails: [],
@@ -218,12 +226,35 @@ function answer(
         200,
         {
           accounts: CHAINS.map(({ id }) => ({ chain: id, address: ADDRESS })),
-          balanceUsd: sample === 'new' ? '0.00' : fromUnits(FUNDS + book.moved),
+          ...(sample === 'new'
+            ? { balanceUsd: '0.00', coins: [] }
+            : {
+                balanceUsd: fromUnits(
+                  HELD.reduce((sum, code) => sum + usdOf(code, book.held[code]), 0n)
+                ),
+                coins: HELD.map((code) => ({
+                  code,
+                  amount: fromUnits(book.held[code]),
+                  usd: fromUnits(usdOf(code, book.held[code])),
+                })),
+              }),
           recoveryDevices: recoveryKeys.length,
           recoveryKeys,
           recovery: book.recovery,
         },
       ]
+    }
+    case '/accounts/activity': {
+      const deposit: Transfer = {
+        id: 'sample-deposit',
+        direction: 'in',
+        code: 'XLM',
+        amount: '2000',
+        other: ADDRESS,
+        hash: 'c'.repeat(64),
+        at: ago(4),
+      }
+      return [200, { transfers: sample === 'new' ? [] : [...book.sent, deposit] }]
     }
     case '/accounts/build': {
       const change = JSON.parse(body) as { action?: unknown }
@@ -362,7 +393,16 @@ function settle(submitted: string, book: Book, hash: string) {
     return
   }
   if (spend.action === 'transfer') {
-    if (spend.asset === 'USDC') book.moved -= toUnits(feeOn(spend.amount).total)
+    if (isHeld(spend.asset)) book.held[spend.asset] -= toUnits(feeOn(spend.amount).total)
+    book.sent.unshift({
+      id: hash,
+      direction: 'out',
+      code: spend.asset,
+      amount: spend.amount,
+      other: spend.to,
+      hash,
+      at: new Date().toISOString(),
+    })
     return
   }
   if (spend.action === 'sweep') {
@@ -375,12 +415,12 @@ function settle(submitted: string, book: Book, hash: string) {
     if (order === undefined) return
     order.paidAt = Date.now()
     order.paymentHash = hash
-    book.moved -= toUnits(order.amount)
+    book.held.USDC -= toUnits(order.amount)
     return
   }
   const { from, to, sendAmount, destAmount } = spend.quote
-  if (from.code === 'USDC') book.moved -= BigInt(sendAmount)
-  if (to.code === 'USDC') book.moved += BigInt(destAmount)
+  if (isHeld(from.code)) book.held[from.code] -= BigInt(sendAmount)
+  if (isHeld(to.code)) book.held[to.code] += BigInt(destAmount)
   book.races.unshift({
     raceId: `sample-race-${book.races.length + 1}`,
     startedAt: new Date().toISOString(),

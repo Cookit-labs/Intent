@@ -207,6 +207,15 @@ describe('recovery', () => {
     expect(await flow.refreshAccount()).toMatchObject({ balanceUsd: '12.5', recoveryAdded: true })
   })
 
+  it('keeps what is held, coin by coin, while a later answer leaves it out', async () => {
+    const { api, flow } = setup(SESSION)
+    const coins = [{ code: 'XLM', amount: '1000', usd: '110.00' }]
+    api.me.mockResolvedValueOnce({ accounts: [], balanceUsd: '110.00', coins })
+    expect(await flow.refreshAccount()).toMatchObject({ coins })
+    api.me.mockResolvedValueOnce({ accounts: [] })
+    expect(await flow.refreshAccount()).toMatchObject({ coins })
+  })
+
   it('makes the passkey elsewhere, and approves it with the main one', async () => {
     const { api, passkey, store, flow } = setup(funded)
     await flow.addRecovery()

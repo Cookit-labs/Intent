@@ -10,6 +10,7 @@ import { Backdrop } from './Backdrop'
 import { Icon, ICONS } from './Icon'
 import { NIGHT } from './Scene'
 import { Text } from './Text'
+import { useBottomInset } from './useBottomInset'
 
 /** How far the page rises over the picture, as on Home. */
 const OVERLAP = 28
@@ -29,6 +30,7 @@ interface Props {
 export function Stage({ title, top, seam, children, footer, onBack }: Props) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
+  const bottom = useBottomInset()
   const [height, setHeight] = useState(0)
   const [past, setPast] = useState(false)
   const back = onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/home')))
@@ -68,10 +70,7 @@ export function Stage({ title, top, seam, children, footer, onBack }: Props) {
           {top}
         </View>
         <View
-          style={[
-            styles.page,
-            { backgroundColor: theme.background, paddingBottom: insets.bottom + 20 },
-          ]}
+          style={[styles.page, { backgroundColor: theme.background, paddingBottom: bottom + 20 }]}
         >
           {seam === undefined ? null : <View style={styles.seam}>{seam}</View>}
           <View style={styles.body}>{children}</View>

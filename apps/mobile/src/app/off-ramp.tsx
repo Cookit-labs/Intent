@@ -7,8 +7,9 @@ import linq from '../../assets/apps/linq.webp'
 import { useAccount } from '../account/AccountProvider'
 import { Problem } from '../account/errors'
 import { money } from '../backend'
-import { dollars, naira, parseAmount, toUnits } from '../money/amount'
+import { naira, parseAmount, toUnits } from '../money/amount'
 import type { Order } from '../money/api'
+import { tooMuch } from '../money/held'
 import { shortAddress } from '../money/recipient'
 import type { Receipt } from '../money/spend'
 import type { Place } from '../people/people'
@@ -122,9 +123,8 @@ function BankForm({
   async function review() {
     const amount = parseAmount(form.amount)
     if (amount === undefined) throw refuse('Enter an amount, for example 25 or 25.50.')
-    if (session?.balanceUsd !== undefined && toUnits(amount) > toUnits(session.balanceUsd)) {
-      throw refuse(`You have ${dollars(session.balanceUsd)}, which is less than that.`)
-    }
+    const short = tooMuch(session?.coins, 'USDC', amount)
+    if (short !== undefined) throw refuse(short)
     if (bank === undefined || name === undefined) {
       throw refuse('Choose a bank and enter the 10-digit account number.')
     }

@@ -31,8 +31,9 @@ import {
 } from '../../chat/race-state'
 import { discard, type VoiceNote } from '../../chat/transcribe'
 import { understand, type Answer, type Turn } from '../../chat/understand'
-import { coins, dollars } from '../../money/amount'
+import { coins } from '../../money/amount'
 import type { Quote } from '../../money/api'
+import { holdingsLine } from '../../money/held'
 import { shortAddress } from '../../money/recipient'
 import type { Place } from '../../people/people'
 import { usePeople } from '../../people/usePeople'
@@ -214,14 +215,8 @@ export default function Chat() {
     }
     open.current = []
     if (answer.kind === 'balance') {
-      const { balanceUsd } = await refreshAccount()
-      add({
-        kind: 'intent',
-        text:
-          balanceUsd === undefined
-            ? "I can't read your balance right now."
-            : `You have ${dollars(balanceUsd)}, held as USDC.`,
-      })
+      const { balanceUsd, coins } = await refreshAccount()
+      add({ kind: 'intent', text: holdingsLine(balanceUsd, coins) })
       return
     }
     if (answer.kind === 'pay') {

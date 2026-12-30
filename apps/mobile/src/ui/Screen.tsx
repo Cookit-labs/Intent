@@ -7,6 +7,7 @@ import { Mark } from '../Mark'
 import { useTheme } from '../theme'
 
 import { Icon, ICONS } from './Icon'
+import { useBottomInset } from './useBottomInset'
 
 interface Props {
   children: ReactNode
@@ -21,6 +22,7 @@ interface Props {
 export function Screen({ children, footer, back = false, tab = false }: Props) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
+  const bottom = useBottomInset()
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <ScrollView
@@ -31,7 +33,7 @@ export function Screen({ children, footer, back = false, tab = false }: Props) {
         contentContainerStyle={[
           styles.content,
           back || tab ? styles.top : styles.spread,
-          { paddingTop: insets.top + 24, paddingBottom: (tab ? 0 : insets.bottom) + 24 },
+          { paddingTop: insets.top + 24, paddingBottom: (tab ? 0 : bottom) + 24 },
         ]}
       >
         {back ? <BackButton /> : <Mark size={44} color={theme.mark} />}

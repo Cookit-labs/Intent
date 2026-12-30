@@ -48,7 +48,7 @@ export default function Activity() {
           <ActivityIndicator color={theme.icon} style={{ marginTop: 24 }} />
         ) : null
       ) : items.length === 0 ? (
-        <Body>Nothing yet. Your swaps and off-ramps will show here.</Body>
+        <Body>Nothing yet. Money you get, send, swap or off-ramp will show here.</Body>
       ) : (
         <ActivityList items={items} />
       )}

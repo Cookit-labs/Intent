@@ -17,6 +17,7 @@ import type { Receipt } from './spend'
  *                          { action: 'swap', quote, slippageBps }
  *                          { action: 'offramp', orderId }          -> { envelope, payload }
  *                          { action: 'sweep', coins }, see `src/sweep/sweep.ts`
+ *   GET  /accounts/activity                                      -> { transfers }
  *   POST /accounts/submit  { envelope, credential }                -> { hash?, sweepId? }
  *                          or { ok: false, reason }, where `unconfirmed` and `network_error` mean
  *                          the payment may still go through
@@ -103,6 +104,18 @@ export interface Race {
   executedOk: boolean
 }
 
+/** Money that reached or left the account. */
+export interface Transfer {
+  id: string
+  direction: 'in' | 'out'
+  code: string
+  amount: string
+  /** Who sent it, or who got it. Empty when the network doesn't say. */
+  other: string
+  hash: string
+  at: string
+}
+
 export interface MoneyApi {
   build(spend: Spend): Promise<Built>
   submit(envelope: string, credential: Assertion, raceId?: string): Promise<Receipt>
@@ -118,6 +131,8 @@ export interface MoneyApi {
   order(id: string): Promise<Order>
   orders(): Promise<Order[]>
   races(account: string): Promise<Race[]>
+  /** What reached or left the account, newest first. */
+  transfers(): Promise<Transfer[]>
   read(body: unknown, signal?: AbortSignal): Promise<Record<string, unknown>>
   compete(body: unknown, signal: AbortSignal): Promise<Response>
 }
@@ -220,6 +235,15 @@ export function createMoneyApi(call: Call): MoneyApi {
           get
         )
       ).entries,
+
+    transfers: async () =>
+      (
+        await json<{ transfers: Transfer[] }>('/accounts/activity', ['transfers'], {
+          ...get,
+          // The first time, the backend reads a week of the network.
+          timeoutMs: SLOW_MS,
+        })
+      ).transfers,
 
     read: (body, signal) =>
       json<Record<string, unknown>>('/intent/orchestrate', ['outcome'], {
