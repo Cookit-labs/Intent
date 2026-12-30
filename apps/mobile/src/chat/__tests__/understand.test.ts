@@ -37,12 +37,27 @@ describe('understanding a message', () => {
     expect(read).not.toHaveBeenCalled()
   })
 
-  it.each([
-    'Send 25 USDC to my friend',
-    'How does an off-ramp work?',
-    'Swap 5 XLM to USDC and send it to my bank',
-  ])('leaves "%s" to the backend', (text) => {
-    expect(readLocally(text)).toBeUndefined()
+  it.each(['How does an off-ramp work?', 'Swap 5 XLM to USDC and send it to my bank'])(
+    'leaves "%s" to the backend',
+    (text) => {
+      expect(readLocally(text)).toBeUndefined()
+    }
+  )
+
+  it('reads a payment to somebody by name without a model, saved or not', () => {
+    const dio = { id: 'd', name: 'Dio', wallets: ['dio.xlm'], banks: [] }
+    expect(readLocally('send dio 25 USDC', [dio])).toMatchObject({ kind: 'pay', people: [dio] })
+    expect(readLocally('Send 25 USDC to my friend', [dio])).toMatchObject({
+      kind: 'pay',
+      people: [],
+    })
+    expect(readLocally('send money to the exchange', [dio])).toBeUndefined()
+    expect(readLocally('send $25 to deon.xlm', [dio])).toEqual({
+      kind: 'send',
+      asset: 'USDC',
+      amount: '25',
+      to: 'deon.xlm',
+    })
   })
 
   it('races a swap with the reading it was given', async () => {

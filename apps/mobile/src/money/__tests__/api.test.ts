@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import { memoryStore } from '../../account/__tests__/memory-store'
+import { reasonIn } from '../../account/answers'
 import { createApi } from '../../account/api'
-import { createMoneyApi, reasonIn, type MoneyApi, type Quote } from '../api'
+import { createMoneyApi, type MoneyApi, type Quote } from '../api'
 
 const QUOTE: Quote = {
   source: 'horizon',

@@ -1,13 +1,14 @@
 import { ActivityIndicator, Pressable, StyleSheet } from 'react-native'
 
-import { useTheme } from '../theme'
+import { onGlass, useTheme } from '../theme'
 
 import { Text } from './Text'
 
 interface Props {
   label: string
   onPress: () => void
-  kind?: 'primary' | 'secondary'
+  /** `light` and `ghost` go on a dark picture, `soft` on glass. */
+  kind?: 'primary' | 'secondary' | 'light' | 'ghost' | 'soft'
   busy?: boolean
   disabled?: boolean
 }
@@ -20,8 +21,14 @@ export function Button({
   disabled = false,
 }: Props) {
   const theme = useTheme()
-  const primary = kind === 'primary'
-  const color = primary ? theme.onAccent : theme.text
+  const strong = kind === 'primary' || kind === 'light'
+  const { color, box } = {
+    primary: { color: theme.onAccent, box: { backgroundColor: theme.accent } },
+    secondary: { color: theme.text, box: { borderWidth: 1, borderColor: theme.border } },
+    light: { color: '#17181d', box: { backgroundColor: '#ffffff' } },
+    soft: { color: theme.text, box: { backgroundColor: onGlass(theme) } },
+    ghost: { color: '#ffffff', box: { backgroundColor: 'rgba(255,255,255,0.14)' } },
+  }[kind]
   return (
     <Pressable
       accessibilityRole="button"
@@ -29,16 +36,12 @@ export function Button({
       accessibilityState={{ busy, disabled: busy || disabled }}
       disabled={busy || disabled}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.button,
-        primary ? { backgroundColor: theme.accent } : { borderWidth: 1, borderColor: theme.border },
-        { opacity: disabled ? 0.5 : pressed ? 0.8 : 1 },
-      ]}
+      style={({ pressed }) => [styles.button, box, { opacity: disabled ? 0.5 : pressed ? 0.8 : 1 }]}
     >
       {busy ? (
         <ActivityIndicator color={color} />
       ) : (
-        <Text weight={primary ? 600 : 500} color={color} style={styles.label}>
+        <Text weight={strong ? 600 : 500} color={color} style={styles.label}>
           {label}
         </Text>
       )}
@@ -49,7 +52,7 @@ export function Button({
 const styles = StyleSheet.create({
   button: {
     minHeight: 54,
-    borderRadius: 27,
+    borderRadius: 16,
     paddingHorizontal: 20,
     paddingVertical: 12,
     alignItems: 'center',

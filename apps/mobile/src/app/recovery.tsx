@@ -1,19 +1,12 @@
 import { router } from 'expo-router'
 
+import key from '../../assets/onboarding/key.webp'
 import { useAccount } from '../account/AccountProvider'
+import { CLOUD } from '../cloud'
 import { Button } from '../ui/Button'
-import { ICONS } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
-import { Points } from '../ui/Points'
-import { Screen } from '../ui/Screen'
-import { Body, Headline } from '../ui/Text'
+import { Scene } from '../ui/Scene'
 import { useTask } from '../useTask'
-
-const POINTS = [
-  { d: ICONS.phone, text: 'A second phone, or the phone of someone you trust.' },
-  { d: ICONS.laptop, text: 'A laptop, by scanning the code your phone shows.' },
-  { d: ICONS.key, text: 'A hardware key you keep somewhere safe.' },
-]
 
 export default function Recovery() {
   const { addRecovery, remindLater } = useAccount()
@@ -22,42 +15,43 @@ export default function Recovery() {
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/home'))
 
   return (
-    <Screen
-      footer={
-        <>
-          <Notice problem={adding.problem ?? skipping.problem} />
-          <Button
-            label={adding.problem === undefined ? 'Add a device' : 'Try again'}
-            busy={adding.busy}
-            disabled={skipping.busy}
-            onPress={() =>
-              adding.run(async () => {
-                await addRecovery()
-                leave()
-              })
-            }
-          />
-          <Button
-            kind="secondary"
-            label="Not now, remind me in a week"
-            disabled={adding.busy}
-            busy={skipping.busy}
-            onPress={() =>
-              skipping.run(async () => {
-                await remindLater()
-                leave()
-              })
-            }
-          />
-        </>
-      }
+    <Scene
+      picture={key}
+      light="keep a way"
+      bold="back in."
+      body={`Lose this phone and your email or another device gets you back in. Lose both this phone and your ${CLOUD} account, and nobody can, not even Intent.`}
     >
-      <Headline light="keep a way" bold="back in." />
-      <Body>
-        Intent can&apos;t open your account for you. If you lose every device with your key, nobody
-        can get your money back.
-      </Body>
-      <Points items={POINTS} />
-    </Screen>
+      <Notice problem={adding.problem ?? skipping.problem} />
+      <Button
+        kind="light"
+        label="Use an email"
+        disabled={adding.busy || skipping.busy}
+        onPress={() => router.replace('/recovery-email')}
+      />
+      <Button
+        kind="ghost"
+        label={adding.problem === undefined ? 'Use another device' : 'Try again'}
+        busy={adding.busy}
+        disabled={skipping.busy}
+        onPress={() =>
+          adding.run(async () => {
+            await addRecovery()
+            leave()
+          })
+        }
+      />
+      <Button
+        kind="ghost"
+        label="Not now"
+        disabled={adding.busy}
+        busy={skipping.busy}
+        onPress={() =>
+          skipping.run(async () => {
+            await remindLater()
+            leave()
+          })
+        }
+      />
+    </Scene>
   )
 }

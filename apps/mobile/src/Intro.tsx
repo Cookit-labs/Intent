@@ -4,6 +4,7 @@ import { Animated, Easing, StyleSheet } from 'react-native'
 import { MarkPieceView } from './Mark'
 import { MARK_RATIO, type MarkPiece } from './markPaths'
 import type { Theme } from './theme'
+import { useReducedMotion } from './useReducedMotion'
 
 const SIZE = 168
 const cubic = (t: number) => t * t * t
@@ -11,8 +12,8 @@ const out = Easing.out(cubic)
 
 /**
  * The start-up animation. The two halves of the mark slide in from either side, the orb lands
- * between them, the mark holds for a moment, then the whole intro fades and hands over to the app.
- * About 1.8 seconds. Every value runs on the native driver, so it stays smooth while the app loads.
+ * between them, then the whole intro fades and hands over to the app. Under a second, and with
+ * reduced motion the still mark only fades. Every value runs on the native driver, so it stays smooth while the app loads.
  */
 export function Intro({ theme, onDone }: { theme: Theme; onDone: () => void }) {
   const left = useRef(new Animated.Value(0)).current
@@ -21,24 +22,36 @@ export function Intro({ theme, onDone }: { theme: Theme; onDone: () => void }) {
   const orbBottom = useRef(new Animated.Value(0)).current
   const leave = useRef(new Animated.Value(0)).current
 
+  const still = useReducedMotion()
+
   useEffect(() => {
+    if (still === undefined) return
+    const fade = Animated.timing(leave, {
+      toValue: 1,
+      duration: 220,
+      easing: Easing.in(cubic),
+      useNativeDriver: true,
+    })
     const step = (value: Animated.Value, duration: number) =>
       Animated.timing(value, { toValue: 1, duration, easing: out, useNativeDriver: true })
 
-    Animated.sequence([
-      Animated.stagger(110, [step(left, 480), step(right, 480)]),
-      Animated.stagger(90, [step(orbTop, 420), step(orbBottom, 420)]),
-      Animated.delay(360),
-      Animated.timing(leave, {
-        toValue: 1,
-        duration: 320,
-        easing: Easing.in(cubic),
-        useNativeDriver: true,
-      }),
-    ]).start(({ finished }) => {
+    const parts = [left, right, orbTop, orbBottom]
+    if (still) parts.forEach((part) => part.setValue(1))
+    const animation = still
+      ? Animated.sequence([Animated.delay(300), fade])
+      : Animated.sequence([
+          Animated.stagger(
+            70,
+            parts.map((part) => step(part, 380))
+          ),
+          Animated.delay(120),
+          fade,
+        ])
+    animation.start(({ finished }) => {
       if (finished) onDone()
     })
-  }, [left, right, orbTop, orbBottom, leave, onDone])
+    return () => animation.stop()
+  }, [still, left, right, orbTop, orbBottom, leave, onDone])
 
   const slide = (value: Animated.Value, from: number) => ({
     opacity: value,

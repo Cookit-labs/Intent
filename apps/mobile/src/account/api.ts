@@ -1,4 +1,6 @@
+import { checkDone, said } from './answers'
 import { Problem } from './errors'
+import type { KeyChange } from './recovery'
 import type {
   AccountSummary,
   Assertion,
@@ -18,9 +20,16 @@ import type {
  *   POST /auth/passkey/refresh    { refreshToken }           -> { accessToken, refreshToken }
  *   POST /auth/passkey/revoke     { refreshToken }           -> anything
  *   POST /accounts                { credential }             -> anything (409: already registered)
- *   GET  /accounts/me                                        -> { accounts, balanceUsd?, recoveryDevices? }
- *   POST /accounts/build          { action, role, credential } -> { envelope, payload }
+ *   POST /accounts/delete         { credential, leavingUsd } -> anything (409: it holds more than that)
+ *   GET  /accounts/me                                        -> { accounts, balanceUsd?, recoveryDevices?,
+ *                                                                 recoveryKeys?, recovery? }
+ *   POST /accounts/build          a `KeyChange`              -> { envelope, payload }
  *   POST /accounts/submit         { envelope, credential }   -> anything
+ *   POST /recovery/email/code     { email? }                 -> { codeId } (not built yet)
+ *
+ * The recovery routes follow the two-key design and are not built yet. There a payment and a key
+ * change also need the phone key's signature, which this app can't make until it runs in a build of
+ * its own.
  */
 
 const TIMEOUT_MS = 15_000
@@ -49,7 +58,16 @@ export interface Api {
   buildAddRecovery(
     credential: Registration
   ): Promise<{ envelope: string; payload: string } | undefined>
+  /** Emails a code to a new address, or without one to the address the account already has. */
+  sendRecoveryCode(email?: string): Promise<string>
+  /** `undefined` when the account already has this recovery key. */
+  buildRecovery(change: KeyChange): Promise<{ envelope: string; payload: string } | undefined>
   submit(envelope: string, credential: Assertion): Promise<void>
+  /**
+   * Erases the account and its personal data. `credential` signs a fresh challenge, and
+   * `leavingUsd` is what the person agreed to leave in it.
+   */
+  deleteAccount(credential: Assertion, leavingUsd: string): Promise<void>
 }
 
 export interface ApiOptions {
@@ -114,6 +132,14 @@ export function createApi({
       if (!(key in body)) throw new Problem('backend-down')
     }
     return body as T
+  }
+
+  /** What to approve for a change to the keys. A 4xx here says why it can't be made. */
+  async function prepared(response: Response) {
+    if (response.status >= 400 && response.status !== 404) {
+      throw new Problem('refused', said(await response.json().catch(() => undefined)))
+    }
+    return read<{ envelope: string; payload: string }>(response, ['envelope', 'payload'])
   }
 
   // One refresh at a time: the refresh token is rotated on every use, so a second one sent with
@@ -208,11 +234,38 @@ export function createApi({
         body: { action: 'add_signer', role: 'recovery', credential },
       })
       if (response.status === 409) return undefined
-      return read<{ envelope: string; payload: string }>(response, ['envelope', 'payload'])
+      return prepared(response)
+    },
+
+    async sendRecoveryCode(email) {
+      const response = await authed('/recovery/email/code', {
+        body: email === undefined ? {} : { email },
+      })
+      return (await read<{ codeId: string }>(response, ['codeId'])).codeId
+    },
+
+    async buildRecovery(change) {
+      const response = await authed('/accounts/build', { body: change })
+      if (response.status === 409) return undefined
+      if (response.status === 403) throw new Problem('wrong-code')
+      return prepared(response)
     },
 
     async submit(envelope, credential) {
       const response = await authed('/accounts/submit', { body: { envelope, credential } })
+      const body: unknown = await response.json().catch(() => undefined)
+      if (!response.ok) {
+        throw new Problem(response.status === 404 ? 'backend-down' : 'rejected', said(body))
+      }
+      checkDone(body)
+    },
+
+    async deleteAccount(credential, leavingUsd) {
+      const response = await authed('/accounts/delete', { body: { credential, leavingUsd } })
+      // 409: it holds more than they agreed to leave, and the answer says so.
+      if (response.status === 409) {
+        throw new Problem('refused', said(await response.json().catch(() => undefined)))
+      }
       if (!response.ok) throw new Problem(response.status === 404 ? 'backend-down' : 'rejected')
     },
   }

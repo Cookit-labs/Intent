@@ -1,44 +1,31 @@
 import { router } from 'expo-router'
 
+import fingerprint from '../../assets/onboarding/fingerprint.webp'
 import { useAccount } from '../account/AccountProvider'
 import { Button } from '../ui/Button'
-import { ICONS } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
-import { Points } from '../ui/Points'
-import { Screen } from '../ui/Screen'
-import { Body, Headline } from '../ui/Text'
+import { Scene } from '../ui/Scene'
 import { useTask } from '../useTask'
-
-const POINTS = [
-  { d: ICONS.lock, text: 'No password to remember, and nothing to write down.' },
-  {
-    d: ICONS.cloud,
-    text: 'Saved to your iCloud or Google account, so a new phone can open it too.',
-  },
-  { d: ICONS.face, text: 'Your phone asks twice: once to make your key, once to sign you in.' },
-]
 
 export default function Create() {
   const { createAccount } = useAccount()
   const { busy, problem, run } = useTask()
 
   return (
-    <Screen
-      footer={
-        <>
-          <Notice problem={problem} />
-          <Button
-            label={problem === undefined ? 'Continue' : 'Try again'}
-            busy={busy}
-            onPress={() => run(createAccount)}
-          />
-          <Button kind="secondary" label="Back" disabled={busy} onPress={() => router.back()} />
-        </>
-      }
+    <Scene
+      picture={fingerprint}
+      light="you are"
+      bold="the key."
+      body="Your face or fingerprint opens Intent. Lose every device with your key and nobody can get your money back."
     >
-      <Headline light="your face or fingerprint" bold="is your key." />
-      <Body>Intent opens with the same thing that unlocks your phone. It takes a few seconds.</Body>
-      <Points items={POINTS} />
-    </Screen>
+      <Notice problem={problem} />
+      <Button
+        kind="light"
+        label={problem === undefined ? 'Continue' : 'Try again'}
+        busy={busy}
+        onPress={() => run(createAccount)}
+      />
+      <Button kind="ghost" label="Back" disabled={busy} onPress={() => router.back()} />
+    </Scene>
   )
 }

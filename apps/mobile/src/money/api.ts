@@ -1,6 +1,9 @@
+import { checkDone, reasonIn } from '../account/answers'
 import type { Call, CallInit } from '../account/api'
 import { Problem } from '../account/errors'
 import type { Assertion } from '../account/types'
+
+import type { Receipt } from './spend'
 
 /*
  * Every money, chat and history route the app calls, always as the signed-in person.
@@ -13,7 +16,8 @@ import type { Assertion } from '../account/types'
  *   POST /accounts/build   { action: 'transfer', asset, amount, to }
  *                          { action: 'swap', quote, slippageBps }
  *                          { action: 'offramp', orderId }          -> { envelope, payload }
- *   POST /accounts/submit  { envelope, credential }                -> { hash? }
+ *                          { action: 'sweep', coins }, see `src/sweep/sweep.ts`
+ *   POST /accounts/submit  { envelope, credential }                -> { hash?, sweepId? }
  *                          or { ok: false, reason }, where `unconfirmed` and `network_error` mean
  *                          the payment may still go through
  */
@@ -30,6 +34,8 @@ export type Spend =
     }
   | { action: 'swap'; quote: Quote; slippageBps: number }
   | { action: 'offramp'; orderId: string }
+  /** Small coins on any blockchain, each turned into at least that much XLM or left alone. */
+  | { action: 'sweep'; coins: { id: string; leastXlm: string }[] }
 
 export interface Built {
   envelope: string
@@ -69,6 +75,10 @@ export interface Order {
   bankName: string
   accountName: string
   accountMask: string
+  /** Where the payout provider takes the dollars. */
+  depositAddress?: string
+  /** The payment on Stellar, once it is known. */
+  paymentHash?: string
   createdAt?: string
 }
 
@@ -95,7 +105,7 @@ export interface Race {
 
 export interface MoneyApi {
   build(spend: Spend): Promise<Built>
-  submit(envelope: string, credential: Assertion, raceId?: string): Promise<{ hash?: string }>
+  submit(envelope: string, credential: Assertion, raceId?: string): Promise<Receipt>
   resolve(recipient: string, asset: string): Promise<Resolved>
   quote(from: string, to: string, amount: string): Promise<Quote>
   /** What can be swapped or sent, XLM first. */
@@ -110,23 +120,6 @@ export interface MoneyApi {
   races(account: string): Promise<Race[]>
   read(body: unknown, signal?: AbortSignal): Promise<Record<string, unknown>>
   compete(body: unknown, signal: AbortSignal): Promise<Response>
-}
-
-/** The submit answers that don't say whether the payment went through. */
-const NO_VERDICT = ['unconfirmed', 'network_error']
-
-/** The backend's sentence for a person, if it gave one. A bare code like `no_route` is not one. */
-export function reasonIn(body: unknown): string | undefined {
-  if (typeof body !== 'object' || body === null) return undefined
-  const { message, error } = body as { message?: unknown; error?: unknown }
-  const text = [message, error].find((t) => typeof t === 'string' && t.trim().includes(' '))
-  if (typeof text !== 'string') return undefined
-  const said = text
-    .trim()
-    .replace(/cash(?:ing)?[ -]?out/gi, (match) => (/^C/.test(match) ? 'Off-ramp' : 'off-ramp'))
-  // A name or address at the start stays as it was typed.
-  const sentence = /^[a-z]+ /.test(said) ? said.charAt(0).toUpperCase() + said.slice(1) : said
-  return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`
 }
 
 export function createMoneyApi(call: Call): MoneyApi {
@@ -149,7 +142,7 @@ export function createMoneyApi(call: Call): MoneyApi {
       json<Built>('/accounts/build', ['envelope', 'payload'], { body: spend, timeoutMs: SLOW_MS }),
 
     async submit(envelope, credential, raceId) {
-      const body = await json<{ ok?: boolean; hash?: string; reason?: string }>(
+      const body = await json<{ ok?: boolean; hash?: string; sweepId?: string; reason?: string }>(
         '/accounts/submit',
         [],
         {
@@ -159,12 +152,11 @@ export function createMoneyApi(call: Call): MoneyApi {
           ...(raceId === undefined ? {} : { headers: { 'x-intent-race': raceId } }),
         }
       )
-      if (body.ok === false) {
-        if (NO_VERDICT.includes(body.reason ?? '')) throw new Problem('unsure')
-        const message = reasonIn(body)
-        throw new Problem('refused', message === undefined ? {} : { message })
+      checkDone(body)
+      return {
+        ...(body.hash === undefined ? {} : { hash: body.hash }),
+        ...(body.sweepId === undefined ? {} : { sweepId: body.sweepId }),
       }
-      return body.hash === undefined ? {} : { hash: body.hash }
     },
 
     resolve: (recipient, asset) =>

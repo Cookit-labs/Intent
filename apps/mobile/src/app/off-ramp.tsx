@@ -1,44 +1,84 @@
 import { randomUUID } from 'expo-crypto'
 import { useLocalSearchParams } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Keyboard } from 'react-native'
+import { Image, StyleSheet } from 'react-native'
 
+import linq from '../../assets/apps/linq.webp'
 import { useAccount } from '../account/AccountProvider'
 import { Problem } from '../account/errors'
 import { money } from '../backend'
-import { coins, dollars, naira, parseAmount, toUnits } from '../money/amount'
-import type { Bank, Order } from '../money/api'
+import { dollars, naira, parseAmount, toUnits } from '../money/amount'
+import type { Order } from '../money/api'
+import { shortAddress } from '../money/recipient'
+import type { Receipt } from '../money/spend'
+import type { Place } from '../people/people'
 import { Approve } from '../ui/Approve'
+import { BankFields, type BankAccount } from '../ui/BankFields'
+import { BankLogo } from '../ui/BankLogo'
 import { Button } from '../ui/Button'
-import { Details } from '../ui/Details'
+import { Details, type Detail } from '../ui/Details'
 import { Done } from '../ui/Done'
 import { Field } from '../ui/Field'
-import { ICONS } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
-import { Row } from '../ui/Row'
+import { PayoutSteps, PayoutSum } from '../ui/Payout'
+import { SavePerson } from '../ui/SavePerson'
 import { Screen } from '../ui/Screen'
 import { Body, Headline } from '../ui/Text'
+import { addressRows, txRows } from '../ui/explore'
+import { useSendSounds, type SendSounds } from '../useSendSounds'
 import { useTask } from '../useTask'
 
 /** How long the provider holds an unpaid order, and its rate. */
 const HOLD_MS = 10 * 60_000
 const POLL_MS = 5_000
-const SHOWN_BANKS = 8
 
 export default function OffRamp() {
+  const sounds = useSendSounds()
   const [order, setOrder] = useState<{ order: Order; until: number }>()
-  const [paid, setPaid] = useState(false)
+  const [receipt, setReceipt] = useState<Receipt>()
   // Kept here, so going back to change something doesn't clear the form.
-  const given = useLocalSearchParams<{ amount?: string }>()
-  const [form, setForm] = useState<Form>({ amount: given.amount ?? '', account: '' })
+  const given = useLocalSearchParams<{
+    amount?: string
+    bankCode?: string
+    bankName?: string
+    account?: string
+  }>()
+  const [form, setForm] = useState<Form>({
+    amount: given.amount ?? '',
+    account: given.account ?? '',
+    ...(given.bankCode === undefined
+      ? {}
+      : { bank: { code: given.bankCode, name: given.bankName ?? 'Bank' } }),
+  })
 
-  if (order !== undefined && paid) return <Tracking first={order.order} />
+  if (order !== undefined && receipt !== undefined) {
+    const { bank, account } = form
+    return (
+      <Tracking
+        first={order.order}
+        hash={receipt.hash}
+        sounds={sounds}
+        place={
+          bank === undefined
+            ? undefined
+            : {
+                kind: 'bank',
+                code: bank.code,
+                bank: order.order.bankName,
+                number: account,
+                holder: order.order.accountName,
+              }
+        }
+      />
+    )
+  }
   if (order !== undefined) {
     return (
       <Review
         order={order.order}
         until={order.until}
-        onPaid={() => setPaid(true)}
+        sounds={sounds}
+        onPaid={setReceipt}
         onEdit={() => setOrder(undefined)}
       />
     )
@@ -52,10 +92,8 @@ export default function OffRamp() {
   )
 }
 
-interface Form {
+interface Form extends BankAccount {
   amount: string
-  account: string
-  bank?: Bank
 }
 
 function BankForm({
@@ -68,50 +106,18 @@ function BankForm({
   onOrder: (order: Order) => void
 }) {
   const { session } = useAccount()
-  const setup = useTask()
-  const naming = useTask()
   const ordering = useTask()
-  const [banks, setBanks] = useState<Bank[]>([])
   const [rate, setRate] = useState<number>()
-  const [search, setSearch] = useState('')
-  const [holder, setHolder] = useState<{ for: string; name: string }>()
+  const [name, setName] = useState<string>()
   // One key per distinct request, so trying again after a lost answer gets the same order back.
   const attempt = useRef<{ request: string; key: string } | undefined>(undefined)
 
-  const { run: load } = setup
-  const loadBanks = useCallback(
-    () =>
-      load(async () => {
-        const [nextBanks, nextRate] = await Promise.all([money.banks(), money.rate()])
-        setBanks(nextBanks)
-        setRate(nextRate)
-      }),
-    [load]
-  )
-  useEffect(loadBanks, [loadBanks])
+  useEffect(() => {
+    // Only for the estimate. The order locks its own.
+    money.rate().then(setRate, () => undefined)
+  }, [])
 
   const { bank, account } = form
-  const lookup =
-    bank !== undefined && /^\d{10}$/.test(account) ? `${bank.code} ${account}` : undefined
-  const name = holder !== undefined && holder.for === lookup ? holder.name : undefined
-
-  const { run: runName } = naming
-  const findName = useCallback(
-    () =>
-      runName(async () => {
-        if (bank === undefined || lookup === undefined) return
-        setHolder({ for: lookup, name: await money.accountName(bank.code, account) })
-      }),
-    [runName, bank, account, lookup]
-  )
-  // Again when one lookup ends, because the number may have changed while it ran.
-  const looking = naming.busy
-  const lookedUp = useRef<string | undefined>(undefined)
-  useEffect(() => {
-    if (lookup === undefined || looking || lookedUp.current === lookup) return
-    lookedUp.current = lookup
-    findName()
-  }, [lookup, looking, findName])
 
   async function review() {
     const amount = parseAmount(form.amount)
@@ -158,28 +164,20 @@ function BankForm({
       : amount === undefined
         ? `Today's rate is about ${naira(rate)} for a dollar.`
         : `About ${naira(Number(amount) * rate)}. The exact rate is locked on the next screen.`
-  const found = banks.filter((b) => b.name.toLowerCase().includes(search.trim().toLowerCase()))
 
   return (
     <Screen
       back
       footer={
-        setup.problem !== undefined ? (
-          <>
-            <Notice problem={setup.problem} />
-            <Button label="Try again" busy={setup.busy} onPress={loadBanks} />
-          </>
-        ) : (
-          <>
-            <Notice problem={ordering.problem} />
-            <Button
-              label="Review"
-              busy={ordering.busy}
-              disabled={name === undefined}
-              onPress={() => ordering.run(review)}
-            />
-          </>
-        )
+        <>
+          <Notice problem={ordering.problem} />
+          <Button
+            label="Review"
+            busy={ordering.busy}
+            disabled={name === undefined}
+            onPress={() => ordering.run(review)}
+          />
+        </>
       }
     >
       <Headline light="dollars in," bold="naira out." />
@@ -191,78 +189,47 @@ function BankForm({
         placeholder="0"
         note={estimate}
       />
-      {bank === undefined ? (
-        <>
-          <Field label="Bank" value={search} onChangeText={setSearch} placeholder="Search banks" />
-          {found.slice(0, SHOWN_BANKS).map((b) => (
-            <Row
-              key={b.code}
-              icon={ICONS.bank}
-              title={b.name}
-              onPress={() => change({ ...form, bank: b })}
-            />
-          ))}
-          {banks.length > 0 && found.length === 0 ? <Body>No bank by that name.</Body> : null}
-        </>
-      ) : (
-        <>
-          <Row
-            icon={ICONS.bank}
-            title={bank.name}
-            detail="Tap to choose another bank"
-            onPress={() => change({ amount: form.amount, account })}
-          />
-          <Field
-            label="Account number"
-            value={account}
-            onChangeText={(next) => {
-              const digits = next.replace(/\D/g, '')
-              change({ ...form, account: digits })
-              // Complete, so uncover the account name and the button.
-              if (digits.length === 10) Keyboard.dismiss()
-            }}
-            keyboardType="number-pad"
-            maxLength={10}
-            placeholder="10 digits"
-            note={naming.busy ? 'Checking the name on the account…' : undefined}
-          />
-          {name === undefined ? null : <Details rows={[{ label: 'Account name', value: name }]} />}
-          {name === undefined && lookup !== undefined && naming.problem !== undefined ? (
-            <>
-              <Notice problem={naming.problem} />
-              <Button
-                kind="secondary"
-                label="Check the name again"
-                busy={naming.busy}
-                onPress={findName}
-              />
-            </>
-          ) : null}
-        </>
-      )}
+      <BankFields
+        saved
+        value={form}
+        onChange={(next) => change({ amount: form.amount, ...next })}
+        onHolder={setName}
+      />
     </Screen>
   )
 }
 
-function rowsFor(order: Order) {
+function rowsFor(order: Order, hash?: string): Detail[] {
   return [
-    { label: 'You pay', value: coins(order.amount, 'USDC') },
-    { label: 'They get', value: naira(order.amountNgn) },
-    { label: 'Locked rate', value: `${naira(order.rate)} for a dollar` },
+    { label: 'Rate', value: `${naira(order.rate)} for a dollar` },
     { label: 'Account name', value: order.accountName },
-    { label: 'Bank', value: `${order.bankName} ${order.accountMask}` },
+    {
+      label: 'Bank',
+      value: `${order.bankName} ${order.accountMask}`,
+      mark: <BankLogo name={order.bankName} size={22} />,
+    },
+    {
+      label: 'Paid out by',
+      value: 'Linq',
+      mark: <Image source={linq} accessible={false} style={styles.linq} />,
+    },
+    ...addressRows('Pays to', order.depositAddress),
+    { label: 'Order', value: shortAddress(order.id) },
+    ...txRows(order.paymentHash ?? hash),
   ]
 }
 
 function Review({
   order,
   until,
+  sounds,
   onPaid,
   onEdit,
 }: {
   order: Order
   until: number
-  onPaid: () => void
+  sounds: SendSounds
+  onPaid: (receipt: Receipt) => void
   onEdit: () => void
 }) {
   const [now, setNow] = useState(Date.now)
@@ -282,6 +249,7 @@ function Review({
       footer={
         <Approve
           spend={{ action: 'offramp', orderId: order.id }}
+          sounds={sounds}
           disabled={left === 0}
           onDone={onPaid}
           onEdit={onEdit}
@@ -297,6 +265,7 @@ function Review({
             ? 'Time is up, so this rate is gone. Go back to get a new one.'
             : `This rate is locked for ${clock}.`}
       </Body>
+      <PayoutSum order={order} />
       <Details rows={rowsFor(order)} />
     </Screen>
   )
@@ -326,10 +295,25 @@ const TRACKING: Record<Order['status'], { light: string; bold: string; body: str
   },
 }
 
-function Tracking({ first }: { first: Order }) {
+function Tracking({
+  first,
+  hash,
+  sounds,
+  place,
+}: {
+  first: Order
+  hash: string | undefined
+  sounds: SendSounds
+  place: Place | undefined
+}) {
   const [order, setOrder] = useState(first)
   const over = order.status !== 'waiting' && order.status !== 'processing'
   const { id } = first
+  const landed = order.status === 'paid'
+  useEffect(() => {
+    if (landed) sounds.sent()
+    else sounds.land()
+  }, [landed, sounds])
   useEffect(() => {
     if (over) return
     const timer = setInterval(() => {
@@ -339,9 +323,26 @@ function Tracking({ first }: { first: Order }) {
     return () => clearInterval(timer)
   }, [id, over])
 
-  return <Done {...TRACKING[order.status]} rows={rowsFor(order)} />
+  return (
+    <Done
+      {...TRACKING[order.status]}
+      rows={rowsFor(order, hash)}
+      top={
+        <>
+          {order.status === 'waiting' || order.status === 'processing' ? (
+            <PayoutSteps status={order.status} />
+          ) : null}
+          <PayoutSum order={order} />
+        </>
+      }
+    >
+      {place === undefined ? null : <SavePerson place={place} />}
+    </Done>
+  )
 }
 
 function refuse(message: string): Problem {
   return new Problem('refused', { message })
 }
+
+const styles = StyleSheet.create({ linq: { width: 22, height: 22, borderRadius: 11 } })

@@ -28,6 +28,7 @@ export type RateLimitFamily =
   | 'standing'
   | 'auth'
   | 'support'
+  | 'voice'
 
 export interface RateLimitWindow {
   limit: number
@@ -58,6 +59,8 @@ export const RATE_LIMIT_DEFAULTS: Readonly<Record<RateLimitFamily, RateLimitWind
   auth: { limit: 10, windowSeconds: 60 },
   // The help assistant: every message is one paid model call.
   support: { limit: 10, windowSeconds: 60 },
+  // One short recording each, on the free Groq allowance the agents also use.
+  voice: { limit: 15, windowSeconds: 60 },
 }
 
 /**
@@ -77,6 +80,7 @@ export const RATE_LIMIT_DEFAULTS: Readonly<Record<RateLimitFamily, RateLimitWind
 export const RATE_LIMIT_DAILY: Readonly<Partial<Record<RateLimitFamily, RateLimitWindow>>> = {
   compete: { limit: 150, windowSeconds: 24 * 60 * 60 },
   support: { limit: 100, windowSeconds: 24 * 60 * 60 },
+  voice: { limit: 200, windowSeconds: 24 * 60 * 60 },
 }
 
 type Env = Record<string, string | undefined>

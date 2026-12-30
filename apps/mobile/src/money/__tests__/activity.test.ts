@@ -13,6 +13,7 @@ const ORDER: Order = {
   bankName: 'Access Bank',
   accountName: 'ADA OBI',
   accountMask: '••••6789',
+  paymentHash: 'p',
   createdAt: '2026-12-20T10:00:00Z',
 }
 const RACE: Race = {
@@ -38,6 +39,7 @@ describe('activity', () => {
       ['Off-ramp to Access Bank', '₦30,000.00'],
     ])
     expect(items[1]?.detail).toBe('Paid · 20 USDC')
+    expect(items.map((item) => item.hash)).toEqual(['h', 'p'])
   })
 
   it('leaves out a swap that failed, and tells two tries of one plan apart', async () => {

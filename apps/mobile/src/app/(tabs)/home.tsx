@@ -1,40 +1,59 @@
-import { router, useFocusEffect } from 'expo-router'
+import { router, useFocusEffect, useIsFocused } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
 import { useCallback, useRef, useState } from 'react'
-import { AppState, Pressable, Share } from 'react-native'
+import { AppState, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useAccount } from '../../account/AccountProvider'
-import { isFunded, needsRecovery, shouldAskRecovery } from '../../account/flow'
+import { shouldAskRecovery } from '../../account/flow'
+import { homeState } from '../../account/home-state'
 import { money } from '../../backend'
+import { Hero, OVERLAP } from '../../home/Hero'
+import { Markets } from '../../home/Markets'
+import { Protect, TakeOver } from '../../home/Protect'
+import { SmallCoins } from '../../home/SmallCoins'
+import { Stocks } from '../../home/Stocks'
+import { useMarket } from '../../home/useMarket'
 import { loadActivity, type ActivityItem } from '../../money/activity'
-import { dollars } from '../../money/amount'
-import { shortAddress } from '../../money/recipient'
 import { useTheme } from '../../theme'
-import { Actions } from '../../ui/Actions'
 import { ActivityList } from '../../ui/ActivityList'
-import { Button } from '../../ui/Button'
-import { Notice } from '../../ui/Notice'
-import { Screen } from '../../ui/Screen'
-import { Body, Text } from '../../ui/Text'
+import { Card } from '../../ui/Card'
+import { Icon, ICONS } from '../../ui/Icon'
+import { Section } from '../../ui/Section'
+import { Text } from '../../ui/Text'
+import { useFlag } from '../../useFlag'
 import { useTask } from '../../useTask'
 
 const RECENT = 3
 
 export default function Home() {
   const theme = useTheme()
-  const { session, refreshAccount, signOut } = useAccount()
-  const { busy, problem, run } = useTask()
+  const insets = useSafeAreaInsets()
+  const onScreen = useIsFocused()
+  const { session, refreshAccount } = useAccount()
+  const account = useTask()
+  const history = useTask()
+  const { market, reload } = useMarket()
   const [recent, setRecent] = useState<ActivityItem[]>()
+  const [heroHeight, setHeroHeight] = useState(0)
+  const [past, setPast] = useState(false)
+  const [pulled, setPulled] = useState(false)
 
   const focused = useRef(false)
 
+  const { run: runAccount } = account
+  const { run: runHistory } = history
   const refresh = useCallback(
     () =>
-      run(async () => {
+      runAccount(async () => {
         const next = await refreshAccount()
         if (focused.current && shouldAskRecovery(next, Date.now())) router.push('/recovery')
-        setRecent((await loadActivity(money, next.address)).slice(0, RECENT))
+        // Apart from the balance, so one failing doesn't hide the other.
+        runHistory(async () => {
+          setRecent((await loadActivity(money, next.address)).slice(0, RECENT))
+        })
       }),
-    [run, refreshAccount]
+    [runAccount, runHistory, refreshAccount]
   )
 
   // A deposit can land while the app is in the background.
@@ -52,64 +71,133 @@ export default function Home() {
     }, [refresh])
   )
 
-  const balance = session?.balanceUsd
-  const address = session?.address
+  const [hidden] = useFlag('balance-hidden')
+  const state = homeState(session)
+  const failed = account.problem ?? history.problem
   return (
-    <Screen
-      tab
-      footer={
-        <>
-          <Notice problem={problem} />
-          {problem === undefined ? null : (
-            <Button label="Try again" busy={busy} onPress={refresh} />
-          )}
-          {session !== undefined && needsRecovery(session) ? (
-            <Button
-              kind="secondary"
-              label="Add a recovery device"
-              onPress={() => router.push('/recovery')}
-            />
+    <View style={{ flex: 1, backgroundColor: theme.background }}>
+      {onScreen ? <StatusBar style={past && !theme.dark ? 'dark' : 'light'} /> : null}
+      <ScrollView
+        // Naming the wallet opens a keyboard, and its button must take the first tap.
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={32}
+        onScroll={({ nativeEvent }) =>
+          setPast(nativeEvent.contentOffset.y > heroHeight - OVERLAP - insets.top)
+        }
+        refreshControl={
+          <RefreshControl
+            refreshing={pulled && account.busy}
+            progressViewOffset={insets.top}
+            onRefresh={() => {
+              setPulled(true)
+              refresh()
+            }}
+          />
+        }
+      >
+        <View onLayout={({ nativeEvent }) => setHeroHeight(nativeEvent.layout.height)}>
+          <Hero
+            amount={session?.balanceUsd}
+            empty={state === 'empty'}
+            onRetry={account.problem === undefined ? undefined : refresh}
+          />
+        </View>
+
+        <View style={[styles.page, { backgroundColor: theme.background }]}>
+          <Ask />
+          {session?.recovery ? (
+            <TakeOver recovery={session.recovery} />
+          ) : state === 'unprotected' ? (
+            <Protect />
           ) : null}
-          <Button kind="secondary" label="Sign out" onPress={() => void signOut()} />
-        </>
-      }
-    >
-      <Text color={theme.muted} weight={500} style={{ fontSize: 15 }}>
-        Your balance
-      </Text>
-      <Text weight={700} style={{ fontSize: 56, lineHeight: 64, letterSpacing: -2 }}>
-        {balance === undefined ? '–' : dollars(balance)}
-      </Text>
-      <Body>
-        {balance !== undefined && !isFunded(balance)
-          ? 'Your account is ready. It cost nothing to open.'
-          : 'Held in dollars, and only you can open it.'}
-      </Body>
-      {address === undefined ? null : (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Share your address"
-          hitSlop={8}
-          onPress={() => void Share.share({ message: address })}
-        >
-          <Text weight={500} color={theme.icon} style={{ fontSize: 15 }}>
-            Share your address, {shortAddress(address)}
-          </Text>
-        </Pressable>
-      )}
-      <Actions pressable />
-      {recent === undefined ? null : (
-        <>
-          <Text weight={600} style={{ fontSize: 17, marginTop: 16 }}>
-            Recent activity
-          </Text>
-          {recent.length === 0 ? (
-            <Body>Nothing yet. Your swaps and off-ramps will show here.</Body>
-          ) : (
-            <ActivityList items={recent} />
-          )}
-        </>
-      )}
-    </Screen>
+          <SmallCoins hidden={hidden === true} />
+
+          <Section title="Stocks">
+            <Stocks market={market} reload={reload} />
+          </Section>
+
+          <Section title="Coins">
+            <Markets market={market} reload={reload} />
+          </Section>
+
+          {recent !== undefined && recent.length > 0 ? (
+            <Section title="Activity" onMore={() => router.push('/activity')}>
+              <Card>
+                <ActivityList items={recent} />
+              </Card>
+            </Section>
+          ) : failed !== undefined ? (
+            <Section title="Activity">
+              <Text color={theme.muted} style={styles.quiet}>
+                {failed.message}
+              </Text>
+            </Section>
+          ) : null}
+        </View>
+      </ScrollView>
+      {past ? (
+        <View style={[styles.scrim, { height: insets.top, backgroundColor: theme.background }]} />
+      ) : null}
+    </View>
   )
 }
+
+/** The way into the chat, shaped like the box that opens there. */
+function Ask() {
+  const theme = useTheme()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="What would you like to do? Opens the chat"
+      onPress={() => router.push('/chat')}
+      style={({ pressed }) => [
+        styles.ask,
+        {
+          backgroundColor: theme.surface,
+          borderColor: theme.border,
+          opacity: pressed ? 0.8 : 1,
+        },
+      ]}
+    >
+      <Text color={theme.muted} style={styles.askText}>
+        What would you like to do?
+      </Text>
+      <View style={[styles.askSend, { backgroundColor: theme.accent }]}>
+        <Icon d={ICONS.next} size={20} color={theme.onAccent} />
+      </View>
+    </Pressable>
+  )
+}
+
+const styles = StyleSheet.create({
+  page: {
+    marginTop: -OVERLAP,
+    borderTopLeftRadius: OVERLAP,
+    borderTopRightRadius: OVERLAP,
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 32,
+    gap: 12,
+  },
+  ask: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 62,
+    borderWidth: 1,
+    borderRadius: 22,
+    paddingLeft: 20,
+    paddingRight: 9,
+    paddingVertical: 8,
+  },
+  askText: { flex: 1, fontSize: 16, lineHeight: 22 },
+  askSend: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quiet: { fontSize: 14, lineHeight: 20, paddingHorizontal: 4 },
+  scrim: { position: 'absolute', top: 0, left: 0, right: 0 },
+})

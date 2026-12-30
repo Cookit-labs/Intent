@@ -1,6 +1,9 @@
 import { parseAmount } from '../money/amount'
 import type { MoneyApi } from '../money/api'
 import { recipientKind } from '../money/recipient'
+import { matching, type Person } from '../people/people'
+
+import { isAddress, readPay, type Pay } from './pay'
 
 export interface Turn {
   role: 'user' | 'assistant'
@@ -13,6 +16,7 @@ export type Answer =
   | { kind: 'balance' }
   | { kind: 'send'; asset: string; amount: string; to: string }
   | { kind: 'offramp'; amount?: string }
+  | { kind: 'pay'; pay: Pay; people: Person[] }
   | { kind: 'race'; body: Record<string, unknown> }
 
 const EXAMPLE = '"Swap 50 XLM to USDC"'
@@ -36,7 +40,7 @@ function plain(typed: string): string | undefined {
  * Payments and off-ramps said plainly are read here, from the person's own words, as the web chat
  * does. So no model ever supplies who gets paid or how much.
  */
-export function readLocally(text: string): Answer | undefined {
+export function readLocally(text: string, people: readonly Person[] = []): Answer | undefined {
   const send = SEND.exec(text)
   if (send !== null) {
     const amount = plain(send[1] ?? '')
@@ -44,6 +48,17 @@ export function readLocally(text: string): Answer | undefined {
     if (amount !== undefined && recipientKind(to) !== undefined) {
       return { kind: 'send', asset: (send[2] ?? '').toUpperCase(), amount, to }
     }
+  }
+  const pay = readPay(text)
+  if (pay !== undefined && !isAddress(pay.who)) {
+    const found = matching(people, pay.who)
+    // Without an amount or somebody saved, it may not have been about a person at all.
+    if (found.length > 0 || (pay.amount !== undefined && !OFFRAMP.test(text))) {
+      return { kind: 'pay', pay, people: found }
+    }
+  }
+  if (pay?.amount !== undefined && pay.into === 'wallet' && recipientKind(pay.who) !== undefined) {
+    return { kind: 'send', asset: pay.unit, amount: pay.amount, to: pay.who }
   }
   if (OFFRAMP.test(text) && ORDER.test(text) && !TRADE.test(text)) {
     // Only an amount of USDC: naira or another token would be the wrong number in the form.
@@ -66,10 +81,11 @@ export async function understand(
   api: Pick<MoneyApi, 'read'>,
   turns: Turn[],
   history: Turn[],
-  account: string | undefined
+  account: string | undefined,
+  people: readonly Person[] = []
 ): Promise<Answer> {
   const latest = turns[turns.length - 1]?.content ?? ''
-  const local = readLocally(latest)
+  const local = readLocally(latest, people)
   if (local !== undefined) return local
 
   const answer = await api.read({

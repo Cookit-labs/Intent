@@ -2,7 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { Api } from '../api'
 import { passkeyProblem, Problem } from '../errors'
-import { createFlow, REMIND_AFTER_MS, shouldAskRecovery, type PasskeyDevice } from '../flow'
+import {
+  createFlow,
+  isAmountLeft,
+  REMIND_AFTER_MS,
+  shouldAskRecovery,
+  type PasskeyDevice,
+} from '../flow'
 import type { Session } from '../types'
 
 import { memoryStore } from './memory-store'
@@ -27,11 +33,14 @@ function setup(session?: Session) {
     register: vi.fn<Api['register']>(() => Promise.resolve()),
     verify: vi.fn<Api['verify']>(() => Promise.resolve({ accessToken: 'a', refreshToken: 'r' })),
     revoke: vi.fn<Api['revoke']>(() => Promise.resolve()),
-    me: vi.fn<Api['me']>(() => Promise.resolve({ accounts: [] })),
+    me: vi.fn<Api['me']>(() => Promise.resolve({ accounts: [], balanceUsd: '0' })),
     buildAddRecovery: vi.fn<Api['buildAddRecovery']>(() =>
       Promise.resolve({ envelope: 'envelope', payload: 'payload' })
     ),
+    sendRecoveryCode: vi.fn<Api['sendRecoveryCode']>(() => Promise.resolve('code')),
+    buildRecovery: vi.fn<Api['buildRecovery']>(() => Promise.resolve(undefined)),
     submit: vi.fn<Api['submit']>(() => Promise.resolve()),
+    deleteAccount: vi.fn<Api['deleteAccount']>(() => Promise.resolve()),
   }
   const passkey = {
     ensureReady: vi.fn<PasskeyDevice['ensureReady']>(() => Promise.resolve()),
@@ -46,6 +55,70 @@ function setup(session?: Session) {
   const store = memoryStore(session)
   return { api, passkey, store, flow: createFlow({ api, passkey, store, now: () => NOW }) }
 }
+
+describe('delete account', () => {
+  it("signs a fresh challenge with this account's passkey, then signs out", async () => {
+    const { api, passkey, store, flow } = setup(SESSION)
+    await flow.deleteAccount()
+    expect(passkey.sign).toHaveBeenCalledWith('challenge-1', 'main')
+    expect(api.deleteAccount).toHaveBeenCalledWith(assertion('main'), '0')
+    expect(store.current()).toBeUndefined()
+  })
+
+  it.each([['0.01'], ['1284.5'], [undefined], ['?']])(
+    'deletes nothing holding %s that the person has not agreed to leave',
+    async (balanceUsd) => {
+      const { api, passkey, store, flow } = setup({ ...SESSION, balanceUsd: '0.00' })
+      api.me.mockResolvedValueOnce({
+        accounts: [],
+        ...(balanceUsd === undefined ? {} : { balanceUsd }),
+      })
+      await expect(flow.deleteAccount()).rejects.toMatchObject({ kind: 'refused' })
+      expect(passkey.sign).not.toHaveBeenCalled()
+      expect(api.deleteAccount).not.toHaveBeenCalled()
+      expect(store.current()).toBeDefined()
+    }
+  )
+
+  it('tells the backend how much the person agreed to leave', async () => {
+    const { api, flow } = setup(SESSION)
+    api.me.mockResolvedValueOnce({ accounts: [], balanceUsd: '1284.5' })
+    await flow.deleteAccount('1284.5')
+    expect(api.deleteAccount).toHaveBeenCalledWith(assertion('main'), '1284.5')
+  })
+
+  it('stops when more has arrived since they agreed', async () => {
+    const { api, flow } = setup(SESSION)
+    api.me.mockResolvedValueOnce({ accounts: [], balanceUsd: '1300' })
+    await expect(flow.deleteAccount('1284.5')).rejects.toMatchObject({ kind: 'refused' })
+  })
+
+  it.each([
+    ['1284.50', true],
+    ['$1,284.50', true],
+    [' 1284.5 ', true],
+    ['1284', false],
+    ['4', false],
+    ['', false],
+  ])('takes "%s" for $1,284.50: %s', (typed, right) =>
+    expect(isAmountLeft(typed, '1284.509')).toBe(right)
+  )
+
+  it('deletes nothing when the passkey prompt is closed', async () => {
+    const { api, passkey, store, flow } = setup(SESSION)
+    passkey.sign.mockRejectedValueOnce(new Problem('cancelled'))
+    await expect(flow.deleteAccount()).rejects.toMatchObject({ kind: 'cancelled' })
+    expect(api.deleteAccount).not.toHaveBeenCalled()
+    expect(store.current()).toEqual(SESSION)
+  })
+
+  it('stays signed in when the backend did not delete it', async () => {
+    const { api, store, flow } = setup(SESSION)
+    api.deleteAccount.mockRejectedValueOnce(new Problem('backend-down'))
+    await expect(flow.deleteAccount()).rejects.toMatchObject({ kind: 'backend-down' })
+    expect(store.current()).toEqual(SESSION)
+  })
+})
 
 describe('create account', () => {
   it('makes a passkey, registers it, signs in with that one and shows nothing in it', async () => {

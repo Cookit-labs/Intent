@@ -6,6 +6,8 @@ import type { MoneyApi, Spend } from './api'
 
 export interface Receipt {
   hash?: string
+  /** What to follow small coins by, on their way to becoming XLM. */
+  sweepId?: string
 }
 
 /**
@@ -14,6 +16,8 @@ export interface Receipt {
  * Once it is signed and sent, a lost answer says nothing about whether it went through. So a retry
  * then sends the very same signed payment, which the network accepts once at most, and never builds
  * a second one.
+ *
+ * `onSending` hears when the passkey is done and the payment is on its way.
  */
 export function createSpend(
   {
@@ -23,21 +27,27 @@ export function createSpend(
   }: { api: Pick<MoneyApi, 'build' | 'submit'>; passkey: PasskeyDevice; store: SessionStore },
   spend: Spend,
   raceId?: string
-): () => Promise<Receipt> {
+): (onSending?: () => void) => Promise<Receipt> {
   let signed: { envelope: string; credential: Assertion } | undefined
   let unsure = false
 
-  return async () => {
+  return async (onSending) => {
     if (signed === undefined) {
       await passkey.ensureReady()
       const session = await store.load()
       if (session === undefined) throw new Problem('signed-out')
+      if (session.recovery?.here === true) {
+        throw new Problem('refused', {
+          message: "This phone can't pay until its wait is over. Nothing was sent.",
+        })
+      }
       const built = await api.build(spend)
       signed = {
         envelope: built.envelope,
         credential: await passkey.sign(built.payload, session.credentialId),
       }
     }
+    onSending?.()
     try {
       return await api.submit(signed.envelope, signed.credential, raceId)
     } catch (e) {

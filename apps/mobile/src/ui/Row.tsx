@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 
 import { useTheme } from '../theme'
@@ -11,13 +12,16 @@ interface Props {
   /** On the right, such as an amount. */
   end?: string
   icon?: string
+  /** In place of an icon, such as a coin's logo. */
+  leading?: ReactNode
   onPress?: () => void
 }
 
-export function Row({ title, detail, end, icon, onPress }: Props) {
+export function Row({ title, detail, end, icon, leading, onPress }: Props) {
   const theme = useTheme()
   const content = (
     <>
+      {leading}
       {icon === undefined ? null : <IconCircle d={icon} size={46} />}
       <View style={styles.middle}>
         <Text weight={500} style={styles.title}>

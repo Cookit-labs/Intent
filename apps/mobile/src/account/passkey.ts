@@ -8,7 +8,11 @@ import type { PasskeyDevice } from './flow'
 import type { Registration } from './types'
 
 /** Passkeys belong to this domain, which vouches for the app in its `/.well-known` files. */
-const RP = { id: 'runintent.xyz', name: 'Intent' }
+const domain: unknown = process.env.EXPO_PUBLIC_PASSKEY_RP_ID
+const RP = {
+  id: typeof domain === 'string' && domain !== '' ? domain : 'runintent.xyz',
+  name: 'Intent',
+}
 /** P-256, the only curve the account contract verifies. */
 const ES256 = { type: 'public-key', alg: -7 } as const
 
