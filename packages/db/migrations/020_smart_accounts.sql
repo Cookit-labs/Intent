@@ -55,3 +55,25 @@ CREATE TABLE IF NOT EXISTS account_payments (
   -- The answer, once there is a definite one.
   result      TEXT
 );
+
+-- Money that reached or left an account. The network forgets it after a week.
+CREATE TABLE IF NOT EXISTS account_transfers (
+  network    TEXT         NOT NULL,
+  account    TEXT         NOT NULL,
+  id         TEXT         NOT NULL,
+  direction  TEXT         NOT NULL,
+  code       TEXT         NOT NULL,
+  units      TEXT         NOT NULL,
+  other      TEXT         NOT NULL,
+  hash       TEXT         NOT NULL,
+  at         TIMESTAMPTZ  NOT NULL,
+  PRIMARY KEY (network, account, id)
+);
+
+-- How far each account has been read.
+CREATE TABLE IF NOT EXISTS account_transfers_read (
+  network      TEXT     NOT NULL,
+  account      TEXT     NOT NULL,
+  next_ledger  INTEGER  NOT NULL,
+  PRIMARY KEY (network, account)
+);

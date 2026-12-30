@@ -1,6 +1,6 @@
 import type { ChainAccountAdapter } from '@intent/accounts'
 import { randomUUID } from 'node:crypto'
-import { Keypair } from '@stellar/stellar-sdk'
+import { Keypair, StrKey } from '@stellar/stellar-sdk'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { usePgliteAsPool } from './fakes/pglite-pool'
@@ -133,6 +133,14 @@ describe('building a payment', () => {
   it('refuses an exchange address that needs a memo', async () => {
     horizonSays(200, { value: 'MQ==' })
     await expect(build({})).rejects.toThrow(/needs a memo/)
+  })
+
+  it('refuses a contract that is not an Intent account, where money could be stuck', async () => {
+    const other = StrKey.encodeContract(Buffer.alloc(32, 7))
+    await expect(build({ to: other })).rejects.toThrow(/isn't an Intent account/)
+    await store.addAccount({ ...account, address: other, credentialId: 'someone-else' })
+    // Known now, so it gets as far as reading the balance, which this network doesn't have.
+    await expect(build({ to: other })).rejects.toThrow(/balance is not a function/)
   })
 
   it('refuses someone who does not exist on the network', async () => {

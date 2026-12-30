@@ -5,9 +5,10 @@ import {
   type AccountProblem,
   type AssertionJson,
   type ChainAccountAdapter,
+  type Unsigned,
 } from '@intent/accounts'
 import { activeNetwork, stellarNetwork } from '@intent/config'
-import { Asset } from '@stellar/stellar-sdk'
+import { StrKey } from '@stellar/stellar-sdk'
 
 import { resolveRecipient } from '../names/resolve'
 import { assertCanReceive, resolutionFailure } from '../send/prepare'
@@ -15,6 +16,7 @@ import { openSmartAccount } from '../sponsor/open-account'
 import { recordSponsoredBuild, sponsorSmartAccount } from '../sponsor/smart-account'
 import { sponsorAccount } from '../sponsor/sponsor'
 import { fromBaseUnits, resolveAsset, toBaseUnits, type ClassicAsset } from '../swap/assets'
+import { sacFor } from '../swap/build-soroban'
 import {
   FAILURE_MESSAGES,
   submitSignedSwap,
@@ -55,18 +57,13 @@ export class PaymentRefused extends Error {
   override name = 'PaymentRefused'
 }
 
-const contractOf = (asset: ClassicAsset) =>
-  (asset.issuer === undefined ? Asset.native() : new Asset(asset.code, asset.issuer)).contractId(
-    stellarNetwork.networkPassphrase
-  )
-
 export interface Services {
   store: AccountStore
   accounts: ChainAccountAdapter
 }
 
 /** What a transfer needs to be possible. Everything is read again here, never taken from the app. */
-async function checkedTransfer(body: Record<string, unknown>) {
+async function checkedTransfer(store: AccountStore, body: Record<string, unknown>) {
   const { asset: symbol, amount, to } = body
   if (typeof symbol !== 'string' || typeof amount !== 'string' || typeof to !== 'string') {
     throw new PaymentRefused('The payment is missing its asset, amount or recipient.')
@@ -80,6 +77,15 @@ async function checkedTransfer(body: Record<string, unknown>) {
     throw new PaymentRefused("That amount can't be sent.")
   }
   if (units <= BigInt(0)) throw new PaymentRefused('The amount must be more than zero.')
+
+  const contract = to.trim()
+  if (StrKey.isValidContract(contract)) {
+    // Money sent to any other contract could be stuck there for good.
+    if (!(await store.isAccount(contract, activeNetwork()))) {
+      throw new PaymentRefused("That address isn't an Intent account. Nothing was sent.")
+    }
+    return { asset, units, to: contract }
+  }
 
   try {
     const recipient = await resolveRecipient(to)
@@ -109,16 +115,19 @@ async function needsMemo(address: string): Promise<boolean> {
   return true
 }
 
-/** Builds a transfer for the owner to approve, opening the account first if this is its first one. */
-export async function buildTransfer(
+/**
+ * Builds a payment for the owner to approve, opening the account first if this is its first one.
+ * `asset` and `units` are the most that can leave the account.
+ */
+export async function buildPayment(
   { store, accounts }: Services,
   account: SmartAccount,
-  body: Record<string, unknown>
+  { asset, units }: { asset: ClassicAsset; units: bigint },
+  build: (contract: string, payer: string) => Promise<Unsigned>
 ): Promise<{ envelope: string; payload: string }> {
-  const { asset, units, to } = await checkedTransfer(body)
   const payer = sponsorAccount()
   if (payer === undefined) throw new PaymentRefused(sponsorRefusal('no_sponsor'))
-  const contract = contractOf(asset)
+  const contract = sacFor(asset)
 
   const held = await accounts.balance(account.address, contract)
   if (held < units) {
@@ -140,11 +149,7 @@ export async function buildTransfer(
   if (units > limit.dailyUnits - limit.spentUnits) throw new PaymentRefused(PROBLEMS.daily_limit)
 
   try {
-    const built = await accounts.buildTransfer(
-      account.address,
-      { asset: contract, units, to },
-      payer
-    )
+    const built = await build(contract, payer)
     const envelope = await store.addPayment({
       userId: account.userId,
       network: activeNetwork(),
@@ -157,6 +162,17 @@ export async function buildTransfer(
     if (e instanceof AccountError) throw new PaymentRefused(PROBLEMS[e.problem])
     throw e
   }
+}
+
+export async function buildTransfer(
+  services: Services,
+  account: SmartAccount,
+  body: Record<string, unknown>
+): Promise<{ envelope: string; payload: string }> {
+  const { asset, units, to } = await checkedTransfer(services.store, body)
+  return buildPayment(services, account, { asset, units }, (contract, payer) =>
+    services.accounts.buildTransfer(account.address, { asset: contract, units, to }, payer)
+  )
 }
 
 export type Outcome =
@@ -253,26 +269,4 @@ export async function submitPayment(
     : refused(result.reason, FAILURE_MESSAGES[result.reason])
   await store.settlePayment(payment.id, JSON.stringify(outcome))
   return outcome
-}
-
-/** What an account holds, in dollars. Undefined when something in it has no live price. */
-export async function balanceUsd(
-  accounts: ChainAccountAdapter,
-  address: string,
-  prices: Record<string, { usd: number; source: string }>
-): Promise<string | undefined> {
-  let total = 0
-  for (const symbol of ['USDC', 'XLM']) {
-    const asset = resolveAsset(symbol)
-    if (asset === undefined) continue
-    const held = Number(
-      fromBaseUnits((await accounts.balance(address, contractOf(asset))).toString())
-    )
-    if (held === 0) continue
-    const price = prices[symbol]
-    if (price === undefined || (price.source === 'fallback' && symbol !== 'USDC')) return undefined
-    total += held * price.usd
-  }
-  // Rounded down, so it never shows money that isn't there.
-  return (Math.floor(total * 100) / 100).toFixed(2)
 }

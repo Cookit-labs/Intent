@@ -139,6 +139,59 @@ describe.skipIf(SKIP)('an account on testnet', () => {
     expect(left.body['message']).toMatch(/You have 47 XLM/)
   }, 150_000)
 
+  it('swaps both ways and sends what it bought', async () => {
+    const [me, build, submit, quote, activity] = await Promise.all([
+      import('../../app/api/accounts/me/route'),
+      import('../../app/api/accounts/build/route'),
+      import('../../app/api/accounts/submit/route'),
+      import('../../app/api/swap/quote/route'),
+      import('../../app/api/accounts/activity/route'),
+    ])
+    const approve = async (spend: object) => {
+      const built = await call(build.POST, '/accounts/build', spend)
+      expect(built.body).toMatchObject({ envelope: expect.any(String) as string })
+      const { envelope, payload } = built.body as { envelope: string; payload: string }
+      const credential = passkey.sign(payload)
+      const done = await call(submit.POST, '/accounts/submit', { envelope, credential })
+      expect(done.body).toMatchObject({ ok: true })
+      console.log('done', done.body['explorerUrl'])
+      return String(done.body['hash'])
+    }
+    const swap = async (from: string, to: string, amount: string) => {
+      const priced = await call(quote.POST, '/swap/quote', { from, to, amount })
+      const best = priced.body['best'] as { source: string }
+      expect(['soroswap', 'aquarius']).toContain(best.source)
+      return approve({ action: 'swap', quote: best, slippageBps: 100 })
+    }
+    type Coins = { code: string; amount: string }[]
+    const coins = async () => (await call(me.GET, '/accounts/me')).body['coins'] as Coins
+
+    const bought = await swap('XLM', 'USDC', '20')
+    const usdc = (await coins()).find(({ code }) => code === 'USDC')
+    expect(Number(usdc?.amount)).toBeGreaterThan(1)
+    expect((await coins()).find(({ code }) => code === 'XLM')?.amount).toBe('27')
+
+    // To another Intent account, which needs no trustline.
+    const accounts = await import('../../app/api/accounts/route')
+    const credential = new SoftwarePasskey().register(await challenge())
+    const made = await call(accounts.POST, '/accounts', { credential })
+    const to = (made.body['accounts'] as { address: string }[])[0]?.address ?? ''
+    const paid = await approve({ action: 'transfer', asset: 'USDC', amount: '1', to })
+    await swap('USDC', 'XLM', '0.5')
+
+    const { body } = await call(activity.GET, '/accounts/activity')
+    const seen = (body['transfers'] as Record<string, string>[]).map(
+      ({ direction, code, amount }) => `${direction} ${code} ${amount}`
+    )
+    expect(seen).toEqual(
+      expect.arrayContaining(['in XLM 50', 'out XLM 3', 'out XLM 20', 'out USDC 1', 'out USDC 0.5'])
+    )
+    const of = (hash: string) =>
+      (body['transfers'] as Record<string, string>[]).filter((moved) => moved['hash'] === hash)
+    expect(of(bought)).toHaveLength(2)
+    expect(of(paid)).toEqual([expect.objectContaining({ other: to })])
+  }, 240_000)
+
   it('refuses a request without a token', async () => {
     const me = await import('../../app/api/accounts/me/route')
     token = 'nonsense'

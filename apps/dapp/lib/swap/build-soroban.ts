@@ -103,14 +103,15 @@ async function loadSequence(
   return body.sequence
 }
 
-export async function buildSorobanSwap(
-  options: BuildSorobanSwapOptions
-): Promise<BuiltSorobanSwap> {
+/** The router call on its own, for an account that isn't the transaction's source. */
+export function soroswapCall(
+  options: Pick<
+    BuildSorobanSwapOptions,
+    'account' | 'from' | 'to' | 'sendAmount' | 'minReceive' | 'deadlineSeconds' | 'routerId'
+  >
+): { contract: string; fn: string; args: xdr.ScVal[] } {
   assertVenueOn('soroswap')
   const { account, from, to, sendAmount, minReceive } = options
-  const routerId = options.routerId ?? soroswapRouter()
-  const horizonUrl = options.horizonUrl ?? stellarNetwork.horizonUrl
-  const fetchImpl = options.fetchImpl ?? fetch
   const deadlineSeconds = options.deadlineSeconds ?? DEFAULT_DEADLINE_SECONDS
 
   if (BigInt(sendAmount) <= BigInt(0)) {
@@ -142,23 +143,36 @@ export async function buildSorobanSwap(
     throw new Error(`no Soroban contract for ${from.code} or ${to.code}`)
   }
 
-  const sequence = await loadSequence(account, horizonUrl, fetchImpl)
-
-  // The recipient. Stated once, here, and asserted below — this is what makes
-  // "the router cannot pay a third party" a property of the bytes rather than
-  // a promise about the arguments.
+  // The recipient. Stated once, here, and asserted on what gets built — this is
+  // what makes "the router cannot pay a third party" a property of the bytes
+  // rather than a promise about the arguments.
   const recipient = account
 
   const deadline = BigInt(Math.floor(Date.now() / 1000) + deadlineSeconds)
 
-  const operation = new Contract(routerId).call(
-    'swap_exact_tokens_for_tokens',
-    nativeToScVal(BigInt(sendAmount), { type: 'i128' }),
-    nativeToScVal(BigInt(minReceive), { type: 'i128' }),
-    nativeToScVal([new Address(fromContract).toScVal(), new Address(toContract).toScVal()]),
-    new Address(recipient).toScVal(),
-    nativeToScVal(deadline, { type: 'u64' })
-  )
+  return {
+    contract: options.routerId ?? soroswapRouter(),
+    fn: 'swap_exact_tokens_for_tokens',
+    args: [
+      nativeToScVal(BigInt(sendAmount), { type: 'i128' }),
+      nativeToScVal(BigInt(minReceive), { type: 'i128' }),
+      nativeToScVal([new Address(fromContract).toScVal(), new Address(toContract).toScVal()]),
+      new Address(recipient).toScVal(),
+      nativeToScVal(deadline, { type: 'u64' }),
+    ],
+  }
+}
+
+export async function buildSorobanSwap(
+  options: BuildSorobanSwapOptions
+): Promise<BuiltSorobanSwap> {
+  const { account, sendAmount, minReceive } = options
+  const horizonUrl = options.horizonUrl ?? stellarNetwork.horizonUrl
+  const fetchImpl = options.fetchImpl ?? fetch
+
+  const { contract, fn, args } = soroswapCall(options)
+  const sequence = await loadSequence(account, horizonUrl, fetchImpl)
+  const operation = new Contract(contract).call(fn, ...args)
 
   const tx = new TransactionBuilder(new Account(account, sequence), {
     fee: BASE_FEE,
@@ -173,7 +187,7 @@ export async function buildSorobanSwap(
 
   return {
     xdr: built,
-    recipient,
+    recipient: account,
     minReceive,
     sendAmount,
     networkPassphrase: stellarNetwork.networkPassphrase,

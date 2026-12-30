@@ -158,3 +158,49 @@ describe('payments', () => {
     expect(await store.sendingAs(id, 'hash')).toBe(false)
   })
 })
+
+describe('transfers', () => {
+  const owner = (n: number) => ({
+    chain: 'stellar',
+    network: 'testnet' as const,
+    address: `CTRANSFERS${n}`,
+    credentialId: `transfers-${n}`,
+    publicKey: new Uint8Array(65),
+  })
+  const moved = (id: string, seconds: number) => ({
+    id,
+    direction: 'in' as const,
+    code: 'XLM',
+    units: BigInt(10_000_000),
+    other: 'GFRIEND',
+    hash: `hash-${id}`,
+    at: later(seconds),
+  })
+
+  it('are read from when the account was made, then from where the last read ended', async () => {
+    await store.addAccount(owner(1))
+    const account = await store.byCredential('transfers-1', 'testnet')
+    if (account === undefined) throw new Error('no account')
+    expect(await store.syncedTo(account)).toBeInstanceOf(Date)
+    await store.addTransfers(account, [], 1234)
+    expect(await store.syncedTo(account)).toBe(1234)
+  })
+
+  it('are kept once, newest first, for their own account only', async () => {
+    await store.addAccount(owner(2))
+    await store.addAccount(owner(3))
+    const mine = await store.byCredential('transfers-2', 'testnet')
+    const theirs = await store.byCredential('transfers-3', 'testnet')
+    if (mine === undefined || theirs === undefined) throw new Error('no account')
+    await store.addTransfers(mine, [moved('a', 1), moved('b', 2)], 10)
+    await store.addTransfers(mine, [moved('b', 2), moved('c', 3)], 20)
+    // One payment between two Intent accounts is the same event for both.
+    await store.addTransfers(theirs, [moved('c', 3)], 20)
+    expect((await store.transfers(mine)).map(({ id }) => id)).toEqual(['c', 'b', 'a'])
+    expect(await store.transfers(theirs)).toEqual([moved('c', 3)])
+
+    await store.erase(mine.userId)
+    expect(await store.transfers(mine)).toEqual([])
+    expect(await store.transfers(theirs)).toHaveLength(1)
+  })
+})

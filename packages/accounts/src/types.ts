@@ -16,6 +16,28 @@ export interface Transfer {
   to: string
 }
 
+/** A call to another contract that may take one asset from the account. */
+export interface ContractCall {
+  contract: string
+  fn: string
+  /** Only the chain's adapter reads them. */
+  args: string[]
+  /** The most it may take. An approval that would let it take anything else is never built. */
+  spends: { asset: string; units: bigint }
+}
+
+/** Money that reached or left an account. */
+export interface AccountTransfer {
+  id: string
+  direction: 'in' | 'out'
+  asset: string
+  units: bigint
+  /** Who sent it, or who got it. */
+  other: string
+  hash: string
+  at: Date
+}
+
 export interface AssetLimit {
   dailyUnits: bigint
   /** What has been spent of it and still counts. */
@@ -38,6 +60,16 @@ export interface ChainAccountAdapter {
   /** A transaction that opens the account, for `payer` to sign and pay for. */
   buildDeploy(publicKey: Uint8Array, payer: string): Promise<string>
   buildTransfer(address: string, transfer: Transfer, payer: string): Promise<Unsigned>
+  buildCall(address: string, call: ContractCall, payer: string): Promise<Unsigned>
+  /**
+   * What moved after `from`, and where to go on from next time. Networks forget: anything older than
+   * about a week is gone, so what this returns has to be kept.
+   */
+  transfers(
+    address: string,
+    assets: string[],
+    from: number | Date
+  ): Promise<{ transfers: AccountTransfer[]; next: number }>
   /** The approved call as a transaction for `payer` to sign and pay for. */
   complete(state: string, assertion: SignedAssertion, payer: string): Promise<string>
 }

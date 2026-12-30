@@ -7,7 +7,9 @@ import type { QuoteRequest } from '../../../../lib/swap/quote'
 import { createHorizonQuoter } from '../../../../lib/swap/sources/horizon-quoter'
 import { createSoroswapQuoter } from '../../../../lib/swap/sources/soroswap-quoter'
 import { createAquariusQuoter } from '../../../../lib/swap/sources/aquarius-quoter'
+import { accountQuoteSources } from '../../../../lib/accounts/swap'
 import { enforceRateLimit } from '../../../../lib/server/rate-limit'
+import { readAccessFromRequest } from '../../../../lib/server/session'
 
 /**
  * Prices a swap across every configured liquidity source.
@@ -32,7 +34,9 @@ const QUOTE_TIMEOUT_MS = 15_000
 //
 // Built per request, not once at load: each source reads the network it quotes on,
 // and with two networks served that is only known inside a request.
-function quoteSources() {
+function quoteSources(request: Request) {
+  // Someone signed in with a passkey has a smart account, which can't use every exchange.
+  if (readAccessFromRequest(request) !== undefined) return accountQuoteSources()
   return [createHorizonQuoter(), createSoroswapQuoter(), createAquariusQuoter()]
 }
 
@@ -95,7 +99,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   const timer = setTimeout(() => controller.abort(), QUOTE_TIMEOUT_MS)
 
   try {
-    const { quotes, failures } = await collectQuotes(quoteSources(), req, controller.signal)
+    const { quotes, failures } = await collectQuotes(quoteSources(request), req, controller.signal)
     const best = bestQuote(quotes)
 
     if (best === undefined) {

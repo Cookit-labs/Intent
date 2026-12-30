@@ -17,7 +17,13 @@ describe('where passkeys may be used', () => {
   it('names the same Android certificate to the phone', () => {
     expect(relyingParty(env).origins).toHaveLength(2)
     expect(androidAppLinks(env)).toMatchObject([
-      { target: { sha256_cert_fingerprints: [Array(32).fill('AB').join(':')] } },
+      {
+        relation: [
+          'delegate_permission/common.handle_all_urls',
+          'delegate_permission/common.get_login_creds',
+        ],
+        target: { sha256_cert_fingerprints: [Array(32).fill('AB').join(':')] },
+      },
     ])
   })
 })

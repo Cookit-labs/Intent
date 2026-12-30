@@ -26,6 +26,20 @@ export interface Payment {
   result?: string
 }
 
+export interface StoredTransfer {
+  id: string
+  direction: 'in' | 'out'
+  code: string
+  units: bigint
+  /** Who sent it, or who got it. */
+  other: string
+  hash: string
+  at: Date
+}
+
+/** The most that is shown at once. */
+const TRANSFERS_SHOWN = 100
+
 export const CHALLENGE_SECONDS = 2 * 60
 export const REFRESH_SECONDS = 30 * 24 * 60 * 60
 /** A phone that lost the answer to a refresh may ask again with the same token for this long. */
@@ -68,6 +82,24 @@ export const ACCOUNTS_DDL: readonly string[] = [
     sent_at     TIMESTAMPTZ,
     hash        TEXT,
     result      TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS account_transfers (
+    network    TEXT         NOT NULL,
+    account    TEXT         NOT NULL,
+    id         TEXT         NOT NULL,
+    direction  TEXT         NOT NULL,
+    code       TEXT         NOT NULL,
+    units      TEXT         NOT NULL,
+    other      TEXT         NOT NULL,
+    hash       TEXT         NOT NULL,
+    at         TIMESTAMPTZ  NOT NULL,
+    PRIMARY KEY (network, account, id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS account_transfers_read (
+    network      TEXT     NOT NULL,
+    account      TEXT     NOT NULL,
+    next_ledger  INTEGER  NOT NULL,
+    PRIMARY KEY (network, account)
   )`,
 ]
 
@@ -157,6 +189,15 @@ export function createAccountStore(query: QueryFn) {
       return rows[0] === undefined ? undefined : toAccount(rows[0])
     },
 
+    /** Whether anyone has an account at this address. */
+    async isAccount(address: string, network: StellarNetworkName): Promise<boolean> {
+      const { rows } = await query(
+        `SELECT 1 FROM smart_accounts WHERE address = $1 AND network = $2`,
+        [address, network]
+      )
+      return rows.length > 0
+    },
+
     async markDeployed(address: string): Promise<void> {
       await query(
         `UPDATE smart_accounts SET deployed_at = now() WHERE address = $1 AND deployed_at IS NULL`,
@@ -211,7 +252,67 @@ export function createAccountStore(query: QueryFn) {
     async erase(userId: string): Promise<void> {
       await query(`DELETE FROM refresh_tokens WHERE user_id = $1`, [userId])
       await query(`DELETE FROM account_payments WHERE user_id = $1`, [userId])
+      for (const table of ['account_transfers', 'account_transfers_read']) {
+        await query(
+          `DELETE FROM ${table}
+           WHERE (network, account) IN (SELECT network, address FROM smart_accounts WHERE user_id = $1)`,
+          [userId]
+        )
+      }
       await query(`DELETE FROM smart_accounts WHERE user_id = $1`, [userId])
+    },
+
+    /** Where to go on reading what moved: a ledger, or the time the account was made. */
+    async syncedTo({ address, network }: SmartAccount): Promise<number | Date> {
+      const { rows } = await query(
+        `SELECT next_ledger FROM account_transfers_read WHERE account = $1 AND network = $2`,
+        [address, network]
+      )
+      if (rows[0] !== undefined) return Number(rows[0]['next_ledger'])
+      const { rows: made } = await query(
+        `SELECT created_at FROM smart_accounts WHERE address = $1 AND network = $2`,
+        [address, network]
+      )
+      return new Date(String(made[0]?.['created_at']))
+    },
+
+    /** Keeps what was found, then where the next read starts, so a crash only reads twice. */
+    async addTransfers(
+      { address, network }: SmartAccount,
+      transfers: StoredTransfer[],
+      next: number
+    ): Promise<void> {
+      for (const { id, direction, code, units, other, hash, at } of transfers) {
+        await query(
+          `INSERT INTO account_transfers
+             (network, account, id, direction, code, units, other, hash, at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+           ON CONFLICT (network, account, id) DO NOTHING`,
+          [network, address, id, direction, code, String(units), other, hash, at.toISOString()]
+        )
+      }
+      await query(
+        `INSERT INTO account_transfers_read (network, account, next_ledger) VALUES ($1, $2, $3)
+         ON CONFLICT (network, account) DO UPDATE SET next_ledger = EXCLUDED.next_ledger`,
+        [network, address, next]
+      )
+    },
+
+    async transfers({ address, network }: SmartAccount): Promise<StoredTransfer[]> {
+      const { rows } = await query(
+        `SELECT * FROM account_transfers WHERE account = $1 AND network = $2
+         ORDER BY at DESC, id DESC LIMIT ${TRANSFERS_SHOWN}`,
+        [address, network]
+      )
+      return rows.map((row) => ({
+        id: String(row['id']),
+        direction: row['direction'] as StoredTransfer['direction'],
+        code: String(row['code']),
+        units: BigInt(String(row['units'])),
+        other: String(row['other']),
+        hash: String(row['hash']),
+        at: new Date(String(row['at'])),
+      }))
     },
 
     async addPayment(payment: Omit<Payment, 'id'>): Promise<string> {

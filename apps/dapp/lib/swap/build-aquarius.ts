@@ -99,14 +99,15 @@ function poolIndexBytes(hex: string): Buffer {
   return Buffer.from(hex, 'hex')
 }
 
-export async function buildAquariusSwap(
-  options: BuildAquariusSwapOptions
-): Promise<BuiltAquariusSwap> {
+/** The router call on its own, for an account that isn't the transaction's source. */
+export function aquariusCall(
+  options: Pick<
+    BuildAquariusSwapOptions,
+    'account' | 'from' | 'to' | 'sendAmount' | 'minReceive' | 'poolIndex' | 'routerId'
+  >
+): { contract: string; fn: string; args: xdr.ScVal[] } {
   assertVenueOn('aquarius')
   const { account, from, to, sendAmount, minReceive, poolIndex } = options
-  const routerId = options.routerId ?? aquariusRouter()
-  const horizonUrl = options.horizonUrl ?? stellarNetwork.horizonUrl
-  const fetchImpl = options.fetchImpl ?? fetch
 
   if (BigInt(sendAmount) <= BigInt(0)) {
     throw new Error('a swap needs a positive amount')
@@ -134,25 +135,38 @@ export async function buildAquariusSwap(
     throw new Error(`no Soroban contract for ${from.code} or ${to.code}`)
   }
 
-  const sequence = await loadSequence(account, horizonUrl, fetchImpl)
-
-  // Stated once, here, and asserted below.
+  // Stated once, here, and asserted on what gets built.
   const recipient = account
 
   const pair = sortedPair(fromContract, toContract)
 
-  const operation = new Contract(routerId).call(
-    'swap',
-    new Address(recipient).toScVal(),
-    xdr.ScVal.scvVec(pair.map((c) => new Address(c).toScVal())),
-    new Address(fromContract).toScVal(),
-    new Address(toContract).toScVal(),
-    xdr.ScVal.scvBytes(index),
-    // u128, not i128. The router's spec says so, and the wrong type fails in
-    // simulation with an error that mentions neither.
-    nativeToScVal(BigInt(sendAmount), { type: 'u128' }),
-    nativeToScVal(BigInt(minReceive), { type: 'u128' })
-  )
+  return {
+    contract: options.routerId ?? aquariusRouter(),
+    fn: 'swap',
+    args: [
+      new Address(recipient).toScVal(),
+      xdr.ScVal.scvVec(pair.map((c) => new Address(c).toScVal())),
+      new Address(fromContract).toScVal(),
+      new Address(toContract).toScVal(),
+      xdr.ScVal.scvBytes(index),
+      // u128, not i128. The router's spec says so, and the wrong type fails in
+      // simulation with an error that mentions neither.
+      nativeToScVal(BigInt(sendAmount), { type: 'u128' }),
+      nativeToScVal(BigInt(minReceive), { type: 'u128' }),
+    ],
+  }
+}
+
+export async function buildAquariusSwap(
+  options: BuildAquariusSwapOptions
+): Promise<BuiltAquariusSwap> {
+  const { account, sendAmount, minReceive, poolIndex } = options
+  const horizonUrl = options.horizonUrl ?? stellarNetwork.horizonUrl
+  const fetchImpl = options.fetchImpl ?? fetch
+
+  const { contract, fn, args } = aquariusCall(options)
+  const sequence = await loadSequence(account, horizonUrl, fetchImpl)
+  const operation = new Contract(contract).call(fn, ...args)
 
   const tx = new TransactionBuilder(new Account(account, sequence), {
     fee: BASE_FEE,
@@ -167,7 +181,7 @@ export async function buildAquariusSwap(
 
   return {
     xdr: built,
-    recipient,
+    recipient: account,
     minReceive,
     sendAmount,
     poolIndex,

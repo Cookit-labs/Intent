@@ -13,8 +13,10 @@ import {
 import {
   AccountError,
   type AccountProblem,
+  type AccountTransfer,
   type AssetLimit,
   type ChainAccountAdapter,
+  type ContractCall,
   type Transfer,
   type Unsigned,
 } from '../types'
@@ -68,7 +70,7 @@ export interface StellarAccountsOptions {
   networkPassphrase: string
   rpcUrl: string
   /** For tests. */
-  server?: Pick<rpc.Server, 'simulateTransaction' | 'getLedgerEntries'>
+  server?: Pick<rpc.Server, 'simulateTransaction' | 'getLedgerEntries' | 'getHealth' | 'getEvents'>
 }
 
 /** Accounts opened by Intent's factory on Stellar. */
@@ -122,14 +124,17 @@ export function createStellarAccounts({
     contract: string,
     fn: string,
     args: xdr.ScVal[],
-    payer: string
+    payer: string,
+    check: (approved: xdr.SorobanAuthorizedInvocation) => boolean = () => true
   ): Promise<Unsigned> {
     const keys = (await read(account, 'keys')) as { phone?: unknown; rule_id: number }
     if (keys.phone !== undefined && keys.phone !== null) throw new AccountError('needs_two_keys')
 
     const recorded = await simulate(build(payer, invoke(contract, fn, args)))
     const [entry, ...others] = recorded.result?.auth ?? []
-    if (entry === undefined || others.length > 0) throw new AccountError('refused')
+    if (entry === undefined || others.length > 0 || !check(entry.rootInvocation)) {
+      throw new AccountError('refused')
+    }
 
     const call: Call = {
       account,
@@ -201,6 +206,53 @@ export function createStellarAccounts({
         payer
       ),
 
+    buildCall: (account, { contract, fn, args, spends }: ContractCall, payer) =>
+      prepare(
+        account,
+        contract,
+        fn,
+        args.map((arg) => xdr.ScVal.fromXdr(arg, 'base64')),
+        payer,
+        (approved) => takesOnly(approved, account, spends)
+      ),
+
+    async transfers(account, assets, from) {
+      const { latestLedger, oldestLedger } = await server.getHealth()
+      const wanted =
+        typeof from === 'number'
+          ? from
+          : latestLedger -
+            Math.ceil((Date.now() - from.getTime()) / 1000 / LEDGER_SECONDS) -
+            LEDGER_MARGIN
+      // The very oldest may be dropped while this is asking.
+      const first = Math.max(wanted, oldestLedger + LEDGER_MARGIN)
+      const starts: number[] = []
+      for (let at = first; at <= latestLedger; at += EVENT_LEDGERS) starts.push(at)
+
+      const found: AccountTransfer[] = []
+      const readFrom = async (start: number) => {
+        const end = Math.min(start + EVENT_LEDGERS, latestLedger + 1)
+        let cursor: string | undefined
+        for (;;) {
+          const page = await server.getEvents({
+            filters: transferFilters(account, assets),
+            limit: EVENT_PAGE,
+            ...(cursor === undefined ? { startLedger: start, endLedger: end } : { cursor }),
+          })
+          for (const event of page.events) {
+            if (event.ledger < end) found.push(...readTransfer(event, account))
+          }
+          if (page.events.length < EVENT_PAGE || (page.events.at(-1)?.ledger ?? end) >= end) return
+          cursor = page.cursor
+        }
+      }
+      for (let i = 0; i < starts.length; i += EVENT_READS) {
+        await Promise.all(starts.slice(i, i + EVENT_READS).map(readFrom))
+      }
+      // The next server asked may be a little behind this one, so the end is read again.
+      return { transfers: found, next: Math.max(first, latestLedger - LEDGER_MARGIN) }
+    },
+
     async complete(state, assertion: SignedAssertion, payer) {
       const call = JSON.parse(state) as Call
       const proof = struct({
@@ -233,6 +285,96 @@ export function createStellarAccounts({
       return rpc.assembleTransaction(tx, checked).build().toXDR()
     },
   }
+}
+
+/** About how long a ledger takes. */
+const LEDGER_SECONDS = 5
+/** Room for ledgers that took a little longer or shorter. */
+const LEDGER_MARGIN = 60
+/** The most ledgers the network searches in one request, less a little. */
+const EVENT_LEDGERS = 9_000
+const EVENT_PAGE = 100
+/** How many of those requests go out at once. */
+const EVENT_READS = 4
+
+const topic = (value: xdr.ScVal) => value.toXdr('base64')
+
+function transferFilters(account: string, assets: string[]): rpc.Api.EventFilter[] {
+  const own = topic(address(account))
+  const transfer = topic(xdr.ScVal.scvSymbol('transfer'))
+  return [
+    {
+      type: 'contract',
+      contractIds: assets,
+      topics: [
+        [transfer, own, '*', '**'],
+        [transfer, '*', own, '**'],
+        // An asset's issuer creates what it pays out.
+        [topic(xdr.ScVal.scvSymbol('mint')), own, '**'],
+      ],
+    },
+  ]
+}
+
+function readTransfer(event: rpc.Api.EventResponse, account: string): AccountTransfer[] {
+  const [name, ...parties] = event.topic.map((value) => scValToNative(value) as unknown)
+  const value = scValToNative(event.value) as bigint | { amount: bigint }
+  const units = typeof value === 'bigint' ? value : value.amount
+  const asset = event.contractId?.toString()
+  const [from, to] = name === 'mint' ? ['', parties[0]] : parties
+  // Paying yourself moves nothing.
+  if (asset === undefined || from === to) return []
+  const direction = to === account ? 'in' : 'out'
+  return [
+    {
+      id: event.id,
+      direction,
+      asset,
+      units,
+      other: String(direction === 'in' ? from : to),
+      hash: event.txHash,
+      at: new Date(event.ledgerClosedAt),
+    },
+  ]
+}
+
+/**
+ * Whether an approval moves nothing but `spends`, however deep the calls inside it go. An exchange
+ * may hand the same call on to one of its pools. No asset has a function by that name.
+ */
+export function takesOnly(
+  approved: xdr.SorobanAuthorizedInvocation,
+  account: string,
+  spends: ContractCall['spends']
+): boolean {
+  const top = approved.function
+  if (top.type !== 'sorobanAuthorizedFunctionTypeContractFn') return false
+  const passedOn = String(top.contractFn.functionName)
+  if (passedOn === 'transfer') return false
+
+  let taken = BigInt(0)
+  const isAllowed = (call: xdr.SorobanAuthorizedInvocation): boolean => {
+    const { function: fn } = call
+    if (fn.type !== 'sorobanAuthorizedFunctionTypeContractFn') return false
+    const { contractAddress, functionName, args } = fn.contractFn
+    const contract = Address.fromScAddress(contractAddress).toString()
+    if (contract !== spends.asset) {
+      return (
+        contract !== account &&
+        String(functionName) === passedOn &&
+        call.subInvocations.every(isAllowed)
+      )
+    }
+    if (String(functionName) !== 'transfer' || args[0] === undefined || args[2] === undefined) {
+      return false
+    }
+    if (String(scValToNative(args[0])) !== account) return false
+    const units = BigInt(scValToNative(args[2]) as bigint)
+    if (units < BigInt(0)) return false
+    taken += units
+    return call.subInvocations.every(isAllowed)
+  }
+  return approved.subInvocations.every(isAllowed) && taken <= spends.units
 }
 
 const NOBODY = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF'

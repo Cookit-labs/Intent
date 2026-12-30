@@ -1,13 +1,22 @@
+import { stellarNetwork } from '@intent/config'
+import { TransactionBuilder } from '@stellar/stellar-sdk'
 import { NextResponse } from 'next/server'
 
 import { problem, signedInRoute } from '../../../../lib/accounts/http'
 import { isAssertion } from '../../../../lib/accounts/passkeys'
 import { submitPayment } from '../../../../lib/accounts/payments'
 import { logExecution } from '../../../../lib/server/analytics'
+import { readContractCall } from '../../../../lib/swap/plan-validator'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
+
+/** Both are one contract call, and only a payment calls the asset itself. */
+const isTransfer = (signedXdr: string) => {
+  const tx = TransactionBuilder.fromXDR(signedXdr, stellarNetwork.networkPassphrase)
+  return tx.operations.some((op) => readContractCall(op).functionName === 'transfer')
+}
 
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
@@ -23,7 +32,7 @@ export const POST = signedInRoute('submit', async ({ body, account, ...services 
   }
   const outcome = await submitPayment(services, account, payment, credential, (result, signedXdr) =>
     logExecution({
-      kind: 'send',
+      kind: isTransfer(signedXdr) ? 'send' : 'swap',
       account: account.address,
       feeSponsored: true,
       result,
